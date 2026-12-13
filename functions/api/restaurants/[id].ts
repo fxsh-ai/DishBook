@@ -106,19 +106,11 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env, params
     .first<{ id: string }>();
   if (!existing) return errorResponse('Restaurant not found', 404);
 
-  const photos = await env.DB.prepare(
-    'SELECT photo_key FROM dishes WHERE restaurant_id = ? AND photo_key IS NOT NULL',
-  )
+  await env.DB.prepare('DELETE FROM dish_photos WHERE dish_id IN (SELECT id FROM dishes WHERE restaurant_id = ?)')
     .bind(id)
-    .all<{ photo_key: string }>();
-
+    .run();
   await env.DB.prepare('DELETE FROM dishes WHERE restaurant_id = ?').bind(id).run();
   await env.DB.prepare('DELETE FROM restaurants WHERE id = ?').bind(id).run();
-
-  const keys = (photos.results ?? []).map((p) => p.photo_key).filter(Boolean);
-  if (keys.length > 0) {
-    await Promise.allSettled(keys.map((key) => env.PHOTOS_BUCKET.delete(key)));
-  }
 
   return jsonResponse({ deleted: true, id });
 };

@@ -161,51 +161,42 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   }
 
   const dishId = crypto.randomUUID();
-  let photoKey: string | null = null;
-  let photoMime: string | null = null;
-
-  if (photo) {
-    photoKey = `dishes/${dishId}.${extensionForImageMime(photo.mime)}`;
-    photoMime = photo.mime;
-    await env.PHOTOS_BUCKET.put(photoKey, photo.bytes, {
-      httpMetadata: { contentType: photo.mime },
-    });
-  }
+  const photoKey = photo ? `dishes/${dishId}.${extensionForImageMime(photo.mime)}` : null;
+  const photoMime = photo ? photo.mime : null;
 
   const eatenAt = data.eatenAt ?? now;
   const notes = data.notes?.trim() || null;
   const loggedBy = data.loggedBy?.trim() || null;
 
-  try {
-    await env.DB.prepare(
-      `INSERT INTO dishes (
-        id, restaurant_id, name, rating, notes, photo_key, photo_mime, logged_by, eaten_at, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  await env.DB.prepare(
+    `INSERT INTO dishes (
+      id, restaurant_id, name, rating, notes, photo_key, photo_mime, logged_by, eaten_at, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  )
+    .bind(
+      dishId,
+      restaurantRow.id,
+      data.name,
+      data.rating,
+      notes,
+      photoKey,
+      photoMime,
+      loggedBy,
+      eatenAt,
+      now,
+      now,
     )
-      .bind(
-        dishId,
-        restaurantRow.id,
-        data.name,
-        data.rating,
-        notes,
-        photoKey,
-        photoMime,
-        loggedBy,
-        eatenAt,
-        now,
-        now,
-      )
-      .run();
+    .run();
 
-    await env.DB.prepare('UPDATE restaurants SET updated_at = ? WHERE id = ?')
-      .bind(now, restaurantRow.id)
+  if (photo) {
+    await env.DB.prepare('INSERT INTO dish_photos (dish_id, mime_type, data) VALUES (?, ?, ?)')
+      .bind(dishId, photo.mime, photo.bytes)
       .run();
-  } catch (err) {
-    if (photoKey) {
-      await env.PHOTOS_BUCKET.delete(photoKey).catch(() => {});
-    }
-    throw err;
   }
+
+  await env.DB.prepare('UPDATE restaurants SET updated_at = ? WHERE id = ?')
+    .bind(now, restaurantRow.id)
+    .run();
 
   const dishRow: DishRow = {
     id: dishId,

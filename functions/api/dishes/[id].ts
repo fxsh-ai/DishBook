@@ -90,22 +90,19 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
   const now = Date.now();
   let photoKey = existing.photo_key;
   let photoMime = existing.photo_mime;
-  let oldPhotoKeyToDelete: string | null = null;
 
   if (nextPhotoBytes && nextPhotoMime) {
-    const newKey = `dishes/${id}-${now}.${extensionForImageMime(nextPhotoMime)}`;
-    await env.PHOTOS_BUCKET.put(newKey, nextPhotoBytes, {
-      httpMetadata: { contentType: nextPhotoMime },
-    });
-    if (existing.photo_key && existing.photo_key !== newKey) {
-      oldPhotoKeyToDelete = existing.photo_key;
-    }
-    photoKey = newKey;
+    photoKey = `dishes/${id}-${now}.${extensionForImageMime(nextPhotoMime)}`;
     photoMime = nextPhotoMime;
+    await env.DB.prepare(
+      'INSERT OR REPLACE INTO dish_photos (dish_id, mime_type, data) VALUES (?, ?, ?)',
+    )
+      .bind(id, nextPhotoMime, nextPhotoBytes)
+      .run();
   } else if (parsed.data.removePhoto) {
-    if (existing.photo_key) oldPhotoKeyToDelete = existing.photo_key;
     photoKey = null;
     photoMime = null;
+    await env.DB.prepare('DELETE FROM dish_photos WHERE dish_id = ?').bind(id).run();
   }
 
   const nextName = parsed.data.name !== undefined ? parsed.data.name : existing.name;
@@ -124,10 +121,6 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
   await env.DB.prepare('UPDATE restaurants SET updated_at = ? WHERE id = ?')
     .bind(now, existing.restaurant_id)
     .run();
-
-  if (oldPhotoKeyToDelete) {
-    await env.PHOTOS_BUCKET.delete(oldPhotoKeyToDelete).catch(() => {});
-  }
 
   const updated: DishRow = {
     ...existing,
@@ -158,10 +151,8 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env, params
     .first<{ id: string; photo_key: string | null }>();
   if (!existing) return errorResponse('Dish not found', 404);
 
+  await env.DB.prepare('DELETE FROM dish_photos WHERE dish_id = ?').bind(id).run();
   await env.DB.prepare('DELETE FROM dishes WHERE id = ?').bind(id).run();
-  if (existing.photo_key) {
-    await env.PHOTOS_BUCKET.delete(existing.photo_key).catch(() => {});
-  }
 
   return jsonResponse({ deleted: true, id });
 };

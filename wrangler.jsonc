@@ -7,14 +7,8 @@
     {
       "binding": "DB",
       "database_name": "dishbook-db",
-      "database_id": "local-dev-only",
+      "database_id": "0705c5da-12a2-43d0-bceb-c601c618996d",
       "migrations_dir": "migrations"
-    }
-  ],
-  "r2_buckets": [
-    {
-      "binding": "PHOTOS_BUCKET",
-      "bucket_name": "dishbook-photos"
     }
   ]
 }

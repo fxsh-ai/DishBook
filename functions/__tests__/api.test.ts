@@ -18,7 +18,7 @@ function createMockEnv(overrides: Partial<Env> = {}) {
   const authAttempts: Array<{ ip_hash: string; attempted_at: number }> = [];
   const restaurants = new Map<string, Record<string, unknown>>();
   const dishes = new Map<string, Record<string, unknown>>();
-  const r2Objects = new Map<string, { bytes: Uint8Array; contentType: string }>();
+  const dishPhotos = new Map<string, { mime_type: string; data: Uint8Array }>();
 
   function runQuery(sql: string, args: unknown[]) {
     const q = sql.replace(/\s+/g, ' ').trim();
@@ -165,6 +165,24 @@ function createMockEnv(overrides: Partial<Env> = {}) {
       }
       return { results: [] };
     }
+    if (q.startsWith('INSERT INTO dish_photos') || q.startsWith('INSERT OR REPLACE INTO dish_photos')) {
+      const [dishId, mimeType, data] = args as [string, string, Uint8Array];
+      dishPhotos.set(dishId, { mime_type: mimeType, data });
+      return { results: [] };
+    }
+    if (q.startsWith('SELECT mime_type, data FROM dish_photos WHERE dish_id = ?')) {
+      return { first: dishPhotos.get(args[0] as string) ?? null };
+    }
+    if (q.startsWith('DELETE FROM dish_photos WHERE dish_id = ?')) {
+      dishPhotos.delete(args[0] as string);
+      return { results: [] };
+    }
+    if (q.startsWith('DELETE FROM dish_photos WHERE dish_id IN (SELECT id FROM dishes WHERE restaurant_id = ?)')) {
+      for (const [dishId, d] of dishes.entries()) {
+        if (d.restaurant_id === args[0]) dishPhotos.delete(dishId);
+      }
+      return { results: [] };
+    }
     if (q.startsWith('DELETE FROM dishes WHERE id = ?')) {
       dishes.delete(args[0] as string);
       return { results: [] };
@@ -203,34 +221,13 @@ function createMockEnv(overrides: Partial<Env> = {}) {
     },
   } as unknown as D1Database;
 
-  const PHOTOS_BUCKET = {
-    async put(key: string, value: Uint8Array, opts?: { httpMetadata?: { contentType?: string } }) {
-      r2Objects.set(key, {
-        bytes: value,
-        contentType: opts?.httpMetadata?.contentType ?? 'application/octet-stream',
-      });
-    },
-    async get(key: string) {
-      const hit = r2Objects.get(key);
-      if (!hit) return null;
-      return {
-        body: hit.bytes,
-        httpMetadata: { contentType: hit.contentType },
-      };
-    },
-    async delete(key: string) {
-      r2Objects.delete(key);
-    },
-  } as unknown as R2Bucket;
-
   const env: Env = {
     DB,
-    PHOTOS_BUCKET,
     FAMILY_PASSCODE: 'secret-family-pin',
     ...overrides,
   };
 
-  return { env, r2Objects, restaurants, dishes };
+  return { env, dishPhotos, restaurants, dishes };
 }
 
 function makeCtx(request: Request, env: Env, params: Record<string, string> = {}) {
@@ -394,9 +391,9 @@ describe('Family auth, CSRF, and rate limiting', () => {
   });
 });
 
-describe('Dishes, restaurants, and photo R2 lifecycle', () => {
-  it('creates restaurant + dish + photo atomically, dedupes restaurant on dish #2, serves auth-gated photo, and cleans up R2 on delete', async () => {
-    const { env, r2Objects } = createMockEnv();
+describe('Dishes, restaurants, and photo D1 lifecycle', () => {
+  it('creates restaurant + dish + photo atomically, dedupes restaurant on dish #2, serves auth-gated photo, and cleans up photo on delete', async () => {
+    const { env, dishPhotos } = createMockEnv();
     const cookie = await authenticate(env);
 
     // 1. Reject fake non-image upload
@@ -443,7 +440,7 @@ describe('Dishes, restaurants, and photo R2 lifecycle', () => {
     expect(createRes.status).toBe(201);
     const created = (await createRes.json()) as { dish: { id: string; photoUrl: string }; restaurant: { id: string } };
     expect(created.dish.photoUrl).toContain(`/api/photos/${created.dish.id}`);
-    expect(r2Objects.size).toBe(1);
+    expect(dishPhotos.size).toBe(1);
 
     // 3. Unauthenticated photo request is denied; authenticated request returns image bytes
     const unauthPhoto = await photoGet(
@@ -522,7 +519,7 @@ describe('Dishes, restaurants, and photo R2 lifecycle', () => {
       ),
     );
     expect(delDish.status).toBe(200);
-    expect(r2Objects.size).toBe(1);
+    expect(dishPhotos.size).toBe(1);
 
     const delPlace = await restaurantDelete(
       makeCtx(
@@ -535,7 +532,7 @@ describe('Dishes, restaurants, and photo R2 lifecycle', () => {
       ),
     );
     expect(delPlace.status).toBe(200);
-    expect(r2Objects.size).toBe(0);
+    expect(dishPhotos.size).toBe(0);
   });
 
   it('rejects invalid coordinates on /api/nearby', async () => {
