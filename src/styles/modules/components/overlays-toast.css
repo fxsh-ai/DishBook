@@ -1,0 +1,122 @@
+/* Imported by overlays.css; reduced motion lives there. */
+
+/* ── Toast stack: front toast full size, the ones behind peek and shrink; hover or focus expands ── */
+.ov-toast-viewport {
+    position: fixed;
+    z-index: var(--z-toast);
+    inset-inline: var(--ov-gutter);
+    bottom: max(var(--space-4), env(safe-area-inset-bottom));
+    margin-inline: auto;
+    inline-size: auto;
+    max-inline-size: 24rem;
+    outline: none;
+}
+@media (width >= 40rem) {
+    .ov-toast-viewport { inset-inline: auto var(--space-6); bottom: var(--space-6); inline-size: 22rem; }
+}
+.ov-toast {
+    --gap: var(--space-2);
+    /* A tight peek: each card behind shows a sliver, so the stack never reaches the content above it. */
+    --peek: calc(var(--space-3) / 2);
+    /* Each card behind steps down in scale so the stack reads as a deck of the same material, not one thick card. */
+    --scale: calc(max(0, 1 - (var(--toast-index) * 0.05)));
+    --shrink: calc(1 - var(--scale));
+    --height: var(--toast-frontmost-height, var(--toast-height));
+    --offset-y: calc(var(--toast-offset-y) * -1 + (var(--toast-index) * var(--gap) * -1) + var(--toast-swipe-movement-y));
+    box-sizing: border-box;
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: calc(1000 - var(--toast-index));
+    height: var(--height);
+    border-radius: var(--r-tile);
+    /* Raised blur material: the page shows through softly, the overlay shadow ring and top rim keep the edge in both themes. */
+    background: var(--material-overlay-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    color: var(--color-fg);
+    box-shadow: var(--shadow-overlay);
+    /* Cards behind stay visible as a peek; the third one back fades out. */
+    opacity: calc(1 - max(0, var(--toast-index) - 1) * 0.5);
+    user-select: none;
+    transform-origin: bottom center;
+    transform:
+        translateX(var(--toast-swipe-movement-x))
+        translateY(calc(var(--toast-swipe-movement-y) - (var(--toast-index) * var(--peek)) - (var(--shrink) * var(--height))))
+        scale(var(--scale));
+    transition:
+        transform 500ms var(--ease-out),
+        opacity 500ms var(--ease-out),
+        height var(--duration-base) var(--ease-out);
+}
+.ov-toast::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    inset-inline: 0;
+    height: calc(var(--gap) + 1px);
+}
+.ov-toast[data-expanded] {
+    height: var(--toast-height);
+    opacity: 1;
+    transform: translateX(var(--toast-swipe-movement-x)) translateY(var(--offset-y));
+}
+.ov-toast[data-swiping] { transition-duration: 0ms; }
+.ov-toast[data-starting-style],
+.ov-toast[data-ending-style] { transform: translateY(150%); }
+.ov-toast[data-limited] { opacity: 0; }
+.ov-toast[data-ending-style] { opacity: 0; }
+.ov-toast[data-ending-style][data-swipe-direction='down'] { transform: translateY(calc(var(--toast-swipe-movement-y) + 150%)); }
+.ov-toast[data-ending-style][data-swipe-direction='right'] { transform: translateX(calc(var(--toast-swipe-movement-x) + 150%)) translateY(var(--offset-y)); }
+.ov-toast[data-ending-style][data-swipe-direction='left'] { transform: translateX(calc(var(--toast-swipe-movement-x) - 150%)) translateY(var(--offset-y)); }
+.ov-toast:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+.ov-toast-content {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-2) var(--space-3) var(--space-4);
+    overflow: hidden;
+    transition: opacity var(--duration-base) var(--ease-out);
+}
+.ov-toast-content[data-behind] { opacity: 0; }
+/* Cards behind are solid, so page text never shows through the peek as a ghost. */
+.ov-toast:has(> .ov-toast-content[data-behind]):not([data-expanded]) { background: var(--color-surface-overlay); }
+.ov-toast-content[data-expanded] { opacity: 1; }
+.ov-toast-text { flex: 1; min-inline-size: 0; }
+.ov-toast-icon { display: inline-flex; flex-shrink: 0; align-self: flex-start; color: var(--color-accent); }
+.ov-toast-icon[data-status='success'] { color: var(--color-success); }
+.ov-toast-icon[data-status='error'] { color: var(--color-danger); }
+.ov-toast-icon[data-status='warning'] { color: var(--color-warning); }
+.ov-toast-title { margin: 0; font-size: var(--text-sm); font-weight: var(--font-weight-semibold); }
+.ov-toast-description { margin: var(--space-1) 0 0; font-size: var(--text-sm); color: var(--color-fg-muted); }
+.ov-toast-close {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+    flex-shrink: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--color-fg-muted);
+}
+/* Text action (e.g. Undo): accent ink, 44px tall hit area, no fill at rest so it reads as secondary to the message. */
+.ov-toast-action {
+    flex-shrink: 0;
+    min-block-size: 2.75rem;
+    min-inline-size: 2.75rem;
+    padding: 0 var(--space-3);
+    border: 0;
+    border-radius: var(--r-control);
+    background: transparent;
+    color: var(--color-accent-text);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-semibold);
+    cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) { .ov-toast-action:hover { background: var(--color-fill-hover); } }
+.ov-toast-action:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) { .ov-toast-close:hover { background: var(--color-fill-hover); } }
+.ov-toast-close:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: -2px; }
+.ov-toast-viewport:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: var(--space-1); }

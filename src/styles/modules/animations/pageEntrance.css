@@ -1,0 +1,162 @@
+/* Shared kit automatic vertical-position page entrance (UI-ENTER-3, UI-ENTER-4, UI-BLUR-1, UI-BLUR-6, UI-ENTRANCE-1..3).
+ *
+ * Full motion (Tier 3):
+ * - opacity 0 -> 1 + translateY 10px -> 0, 480ms ease-out (--transition-ease-enter: cubic-bezier(0.22, 1, 0.36, 1))
+ * - Automatic per-element stagger by visual row: 60ms per visual row, capped at 720ms
+ *   (items on the same visual row |top delta| < 8px share one delay; below-the-fold items get no delay and no animation).
+ * Tier 2 (Balanced): durations and stagger x0.85 via --page-entrance-duration (408ms, 51ms/row, 612ms cap).
+ * Tier 1 (Light) & Tier 0 (Reduced / prefers-reduced-motion):
+ * - opacity only, 180ms, all visible items at 0ms, zero translateY.
+ * No flash:
+ * - [data-page-entrance-pending="true"] hides un-marked pages synchronously before layout effect runs.
+ */
+
+@keyframes pageSectionRise {
+    from {
+        transform: translate3d(0, 10px, 0);
+    }
+    to {
+        transform: none;
+    }
+}
+
+/* One-sided keyframes so elements with resting opacity < 1 (e.g. disabled buttons)
+ * animate smoothly to their natural opacity instead of overshooting to 1 and snapping back. */
+@keyframes pageSectionFade {
+    from {
+        opacity: 0;
+    }
+}
+
+/* Combined rise + fade when a section is itself an outermost glass surface or glass-free leaf,
+ * so one animation runs on the node without [data-page-entrance-fade] overriding [data-page-entrance-step]. */
+@keyframes pageSectionEnter {
+    from {
+        opacity: 0;
+        transform: translate3d(0, 10px, 0);
+    }
+}
+
+@keyframes lateContentCrossfade {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+/* No-flash & UI-ENTER-4 sequential hold guard:
+ * While the old page fades to 0, the incoming layer is held hidden (visibility: hidden, pointer-events: none)
+ * and its entrance groups sit at opacity: 0 + start transform so old and new pages never overlap. */
+[data-page-switch-holding="true"],
+[data-page-entrance-pending="true"]:not([data-page-entrance-active="true"]):not([data-page-entrance-settled="true"]) {
+    visibility: hidden;
+    pointer-events: none;
+}
+
+[data-page-switch-holding="true"] [data-page-entrance-group],
+[data-page-entrance-pending="true"]:not([data-page-entrance-active="true"]):not([data-page-entrance-settled="true"]) [data-page-entrance-group] {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+    transition: none !important;
+}
+
+[data-page-switch-holding="true"] :is([data-page-entrance-mode="lite"], [data-page-entrance-reduced="true"]) [data-page-entrance-group],
+[data-page-entrance-pending="true"]:is([data-page-entrance-mode="lite"], [data-page-entrance-reduced="true"]) [data-page-entrance-group] {
+    opacity: 0;
+    transform: none;
+    transition: none !important;
+}
+
+/* Prevent control CSS transitions (e.g. .pressable transform/opacity) from firing alongside the entrance keyframes. */
+[data-page-entrance-active="true"] :is([data-page-entrance-group], [data-page-entrance-step], [data-page-entrance-fade]) {
+    transition: none !important;
+    will-change: auto !important;
+}
+
+/* Suppress outer page-layer slide when the shared kit entrance owns the page motion (no double animation or post-settle snap). */
+.page-transition-layer.universal-page-enter:has([data-page-entrance-active="true"], [data-page-entrance-pending="true"], [data-page-entrance-settled="true"]) {
+    animation: none;
+    transform: none;
+    will-change: auto;
+}
+
+.page-transition-layer.universal-page-exit :is([data-page-entrance-step], [data-page-entrance-fade], [data-entrance-crossfade]):not([data-page-fade]) {
+    animation: none;
+    transform: none;
+}
+
+/* Full motion (Tier 3: 480ms; Tier 2: 408ms via --page-entrance-duration): omit will-change: transform on section ancestors of glass. */
+[data-page-entrance-active="true"]:not([data-page-entrance-reduced="true"]):not([data-page-entrance-mode="lite"]) [data-page-entrance-step]:not([data-page-entrance-fade]) {
+    animation: pageSectionRise var(--page-entrance-duration, 480ms) var(--transition-ease-enter, cubic-bezier(0.22, 1, 0.36, 1)) var(--page-entrance-delay, 0ms) both;
+}
+
+#appUI [data-page-entrance-active="true"]:not([data-page-entrance-reduced="true"]):not([data-page-entrance-mode="lite"]) [data-page-entrance-fade]:not([data-page-entrance-step]),
+#root [data-page-entrance-active="true"]:not([data-page-entrance-reduced="true"]):not([data-page-entrance-mode="lite"]) [data-page-entrance-fade]:not([data-page-entrance-step]),
+[data-page-entrance-active="true"]:not([data-page-entrance-reduced="true"]):not([data-page-entrance-mode="lite"]) [data-page-entrance-fade]:not([data-page-entrance-step]) {
+    animation: pageSectionFade var(--page-entrance-duration, 480ms) var(--transition-ease-enter, cubic-bezier(0.22, 1, 0.36, 1)) var(--page-entrance-delay, 0ms) both;
+}
+
+#appUI [data-page-entrance-active="true"]:not([data-page-entrance-reduced="true"]):not([data-page-entrance-mode="lite"]) [data-page-entrance-step][data-page-entrance-fade],
+#root [data-page-entrance-active="true"]:not([data-page-entrance-reduced="true"]):not([data-page-entrance-mode="lite"]) [data-page-entrance-step][data-page-entrance-fade],
+[data-page-entrance-active="true"]:not([data-page-entrance-reduced="true"]):not([data-page-entrance-mode="lite"]) [data-page-entrance-step][data-page-entrance-fade] {
+    animation: pageSectionEnter var(--page-entrance-duration, 480ms) var(--transition-ease-enter, cubic-bezier(0.22, 1, 0.36, 1)) var(--page-entrance-delay, 0ms) both;
+}
+
+/* Tier 1 (Light) & Tier 0 (Reduced): opacity only, 180ms, all groups at 0ms, zero translateY. */
+[data-page-entrance-active="true"]:is([data-page-entrance-reduced="true"], [data-page-entrance-mode="lite"]) [data-page-entrance-step]:not([data-page-entrance-fade]) {
+    animation: none !important;
+    transform: none !important;
+    will-change: auto;
+}
+
+#appUI [data-page-entrance-active="true"]:is([data-page-entrance-reduced="true"], [data-page-entrance-mode="lite"]) [data-page-entrance-fade],
+#root [data-page-entrance-active="true"]:is([data-page-entrance-reduced="true"], [data-page-entrance-mode="lite"]) [data-page-entrance-fade],
+[data-page-entrance-active="true"]:is([data-page-entrance-reduced="true"], [data-page-entrance-mode="lite"]) [data-page-entrance-fade] {
+    animation: pageSectionFade var(--page-entrance-duration, 180ms) cubic-bezier(0.22, 1, 0.36, 1) 0ms both !important;
+    transform: none !important;
+    will-change: auto;
+}
+
+/* Suppress outer page-fade on surfaces owned by active or settled kit page entrance. */
+#appUI [data-page-entrance-active="true"] [data-page-fade]:not([data-page-entrance-fade]),
+#root [data-page-entrance-active="true"] [data-page-fade]:not([data-page-entrance-fade]),
+.page-transition-layer[data-page-layer].universal-page-enter [data-page-entrance-active="true"][data-page-fade],
+.page-transition-layer[data-page-layer].universal-page-enter [data-page-entrance-active="true"] [data-page-fade]:not([data-page-entrance-fade]),
+.page-transition-layer[data-page-layer].universal-page-enter [data-page-entrance-settled="true"][data-page-fade],
+.page-transition-layer[data-page-layer].universal-page-enter [data-page-entrance-settled="true"] [data-page-fade] {
+    animation: none;
+}
+
+/* Late-arriving content crossfades in place (opacity only, 180ms). */
+[data-entrance-crossfade="true"] {
+    animation: lateContentCrossfade 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Sheets, modals, and popovers never stagger their inner content separately. */
+:is([role="dialog"], [role="menu"], .modal-card, .ep-sheet, .tutor-sheet, .hd-sheet, .row-more-popover, .tutor-adjust-popover) :is([data-page-entrance-step], [data-page-entrance-fade]) {
+    animation-delay: 0ms !important;
+    --page-entrance-delay: 0ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    [data-page-entrance-active="true"] [data-page-entrance-step]:not([data-page-entrance-fade]) {
+        animation: none !important;
+        transform: none !important;
+        will-change: auto !important;
+    }
+
+    #appUI [data-page-entrance-active="true"] [data-page-entrance-fade],
+    #root [data-page-entrance-active="true"] [data-page-entrance-fade],
+    [data-page-entrance-active="true"] [data-page-entrance-fade] {
+        animation: pageSectionFade 180ms cubic-bezier(0.22, 1, 0.36, 1) 0ms both !important;
+        transform: none !important;
+        will-change: auto !important;
+    }
+
+    [data-entrance-crossfade="true"] {
+        animation: lateContentCrossfade 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        will-change: auto !important;
+    }
+}

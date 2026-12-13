@@ -1,0 +1,549 @@
+import { describe, expect, it } from 'vitest';
+import type { Env } from '../api/_lib/env.ts';
+import { extractAreaFromNominatim, haversineMeters, lookupNearbyExternalPlaces } from '../api/_lib/geo.ts';
+import { detectVerifiedImageMime } from '../api/_lib/uploadValidation.ts';
+import { onRequestPost as loginPost } from '../api/auth/login.ts';
+import { onRequestPost as logoutPost } from '../api/auth/logout.ts';
+import { onRequestGet as sessionGet } from '../api/auth/session.ts';
+import { onRequestPost as dishesPost } from '../api/dishes/index.ts';
+import { onRequestDelete as dishDelete, onRequestPatch as dishPatch } from '../api/dishes/[id].ts';
+import { onRequestGet as nearbyGet } from '../api/nearby.ts';
+import { onRequestGet as photoGet } from '../api/photos/[id].ts';
+import { onRequestGet as restaurantsGet } from '../api/restaurants/index.ts';
+import { onRequestDelete as restaurantDelete } from '../api/restaurants/[id].ts';
+
+/** Minimal in-memory D1 + R2 test harness exercising real PagesFunction handlers. */
+function createMockEnv(overrides: Partial<Env> = {}) {
+  const sessions = new Map<string, { token_hash: string; expires_at: number; created_at: number }>();
+  const authAttempts: Array<{ ip_hash: string; attempted_at: number }> = [];
+  const restaurants = new Map<string, Record<string, unknown>>();
+  const dishes = new Map<string, Record<string, unknown>>();
+  const r2Objects = new Map<string, { bytes: Uint8Array; contentType: string }>();
+
+  function runQuery(sql: string, args: unknown[]) {
+    const q = sql.replace(/\s+/g, ' ').trim();
+
+    if (q.startsWith('DELETE FROM auth_attempts WHERE attempted_at < ?')) {
+      const cutoff = args[0] as number;
+      for (let i = authAttempts.length - 1; i >= 0; i -= 1) {
+        if ((authAttempts[i]?.attempted_at ?? 0) < cutoff) authAttempts.splice(i, 1);
+      }
+      return { results: [] };
+    }
+    if (q.startsWith('SELECT COUNT(*) as count FROM auth_attempts WHERE ip_hash = ? AND attempted_at >= ?')) {
+      const [ipHash, cutoff] = args as [string, number];
+      const count = authAttempts.filter((a) => a.ip_hash === ipHash && a.attempted_at >= cutoff).length;
+      return { first: { count } };
+    }
+    if (q.startsWith('INSERT INTO auth_attempts')) {
+      authAttempts.push({ ip_hash: args[0] as string, attempted_at: args[1] as number });
+      return { results: [] };
+    }
+    if (q.startsWith('DELETE FROM auth_attempts WHERE ip_hash = ?')) {
+      const ipHash = args[0] as string;
+      for (let i = authAttempts.length - 1; i >= 0; i -= 1) {
+        if (authAttempts[i]?.ip_hash === ipHash) authAttempts.splice(i, 1);
+      }
+      return { results: [] };
+    }
+    if (q.startsWith('INSERT INTO sessions')) {
+      sessions.set(args[0] as string, {
+        token_hash: args[0] as string,
+        expires_at: args[1] as number,
+        created_at: args[2] as number,
+      });
+      return { results: [] };
+    }
+    if (q.startsWith('SELECT token_hash FROM sessions WHERE token_hash = ? AND expires_at > ?')) {
+      const row = sessions.get(args[0] as string);
+      return { first: row && row.expires_at > (args[1] as number) ? { token_hash: row.token_hash } : null };
+    }
+    if (q.startsWith('DELETE FROM sessions WHERE token_hash = ?')) {
+      sessions.delete(args[0] as string);
+      return { results: [] };
+    }
+    if (q.startsWith('SELECT * FROM restaurants WHERE external_place_id = ?')) {
+      const hit = [...restaurants.values()].find((r) => r.external_place_id === args[0]) ?? null;
+      return { first: hit };
+    }
+    if (q.startsWith('SELECT * FROM restaurants WHERE normalized_name = ? AND LOWER(area) = LOWER(?)')) {
+      const [norm, area] = args as [string, string];
+      const hit =
+        [...restaurants.values()].find(
+          (r) => r.normalized_name === norm && String(r.area).toLowerCase() === area.toLowerCase(),
+        ) ?? null;
+      return { first: hit };
+    }
+    if (q.startsWith('SELECT * FROM restaurants WHERE id = ?')) {
+      return { first: restaurants.get(args[0] as string) ?? null };
+    }
+    if (q.startsWith('SELECT id FROM restaurants WHERE id = ?')) {
+      const r = restaurants.get(args[0] as string);
+      return { first: r ? { id: r.id } : null };
+    }
+    if (q.startsWith('SELECT * FROM restaurants WHERE lat IS NOT NULL AND lng IS NOT NULL')) {
+      return { results: [...restaurants.values()].filter((r) => r.lat !== null && r.lng !== null) };
+    }
+    if (q.startsWith('SELECT * FROM restaurants ORDER BY updated_at DESC')) {
+      return {
+        results: [...restaurants.values()].sort((a, b) => Number(b.updated_at) - Number(a.updated_at)),
+      };
+    }
+    if (q.startsWith('INSERT INTO restaurants')) {
+      const [id, name, normalized_name, area, address, lat, lng, external_place_id, created_at, updated_at] = args;
+      restaurants.set(id as string, {
+        id,
+        name,
+        normalized_name,
+        area,
+        address,
+        lat,
+        lng,
+        external_place_id,
+        created_at,
+        updated_at,
+      });
+      return { results: [] };
+    }
+    if (q.startsWith('UPDATE restaurants SET updated_at = ? WHERE id = ?')) {
+      const row = restaurants.get(args[1] as string);
+      if (row) row.updated_at = args[0];
+      return { results: [] };
+    }
+    if (q.startsWith('DELETE FROM restaurants WHERE id = ?')) {
+      restaurants.delete(args[0] as string);
+      return { results: [] };
+    }
+    if (q.startsWith('SELECT * FROM dishes ORDER BY rating DESC')) {
+      return {
+        results: [...dishes.values()].sort(
+          (a, b) => Number(b.rating) - Number(a.rating) || Number(b.eaten_at) - Number(a.eaten_at),
+        ),
+      };
+    }
+    if (q.startsWith('SELECT * FROM dishes WHERE id = ?')) {
+      return { first: dishes.get(args[0] as string) ?? null };
+    }
+    if (q.startsWith('SELECT id, photo_key FROM dishes WHERE id = ?')) {
+      const d = dishes.get(args[0] as string);
+      return { first: d ? { id: d.id, photo_key: d.photo_key } : null };
+    }
+    if (q.startsWith('SELECT photo_key, photo_mime FROM dishes WHERE id = ?')) {
+      const d = dishes.get(args[0] as string);
+      return { first: d ? { photo_key: d.photo_key, photo_mime: d.photo_mime } : null };
+    }
+    if (q.startsWith('SELECT photo_key FROM dishes WHERE restaurant_id = ? AND photo_key IS NOT NULL')) {
+      return {
+        results: [...dishes.values()]
+          .filter((d) => d.restaurant_id === args[0] && d.photo_key)
+          .map((d) => ({ photo_key: d.photo_key })),
+      };
+    }
+    if (q.startsWith('INSERT INTO dishes')) {
+      const [id, restaurant_id, name, rating, notes, photo_key, photo_mime, logged_by, eaten_at, created_at, updated_at] =
+        args;
+      dishes.set(id as string, {
+        id,
+        restaurant_id,
+        name,
+        rating,
+        notes,
+        photo_key,
+        photo_mime,
+        logged_by,
+        eaten_at,
+        created_at,
+        updated_at,
+      });
+      return { results: [] };
+    }
+    if (q.startsWith('UPDATE dishes SET')) {
+      const [name, rating, notes, photo_key, photo_mime, logged_by, updated_at, id] = args;
+      const existing = dishes.get(id as string);
+      if (existing) {
+        Object.assign(existing, { name, rating, notes, photo_key, photo_mime, logged_by, updated_at });
+      }
+      return { results: [] };
+    }
+    if (q.startsWith('DELETE FROM dishes WHERE id = ?')) {
+      dishes.delete(args[0] as string);
+      return { results: [] };
+    }
+    if (q.startsWith('DELETE FROM dishes WHERE restaurant_id = ?')) {
+      for (const [k, v] of dishes.entries()) {
+        if (v.restaurant_id === args[0]) dishes.delete(k);
+      }
+      return { results: [] };
+    }
+    throw new Error(`Unhandled SQL in test mock: ${q}`);
+  }
+
+  const DB = {
+    prepare(sql: string) {
+      let boundArgs: unknown[] = [];
+      const stmt = {
+        bind(...args: unknown[]) {
+          boundArgs = args;
+          return stmt;
+        },
+        async first() {
+          const res = runQuery(sql, boundArgs);
+          return 'first' in res ? res.first : (res.results?.[0] ?? null);
+        },
+        async all() {
+          const res = runQuery(sql, boundArgs);
+          return { results: res.results ?? [] };
+        },
+        async run() {
+          runQuery(sql, boundArgs);
+          return { success: true };
+        },
+      };
+      return stmt;
+    },
+  } as unknown as D1Database;
+
+  const PHOTOS_BUCKET = {
+    async put(key: string, value: Uint8Array, opts?: { httpMetadata?: { contentType?: string } }) {
+      r2Objects.set(key, {
+        bytes: value,
+        contentType: opts?.httpMetadata?.contentType ?? 'application/octet-stream',
+      });
+    },
+    async get(key: string) {
+      const hit = r2Objects.get(key);
+      if (!hit) return null;
+      return {
+        body: hit.bytes,
+        httpMetadata: { contentType: hit.contentType },
+      };
+    },
+    async delete(key: string) {
+      r2Objects.delete(key);
+    },
+  } as unknown as R2Bucket;
+
+  const env: Env = {
+    DB,
+    PHOTOS_BUCKET,
+    FAMILY_PASSCODE: 'secret-family-pin',
+    ...overrides,
+  };
+
+  return { env, r2Objects, restaurants, dishes };
+}
+
+function makeCtx(request: Request, env: Env, params: Record<string, string> = {}) {
+  return {
+    request,
+    env,
+    params,
+    waitUntil: () => {},
+    passThroughOnException: () => {},
+    next: () => Promise.resolve(new Response('not found', { status: 404 })),
+    data: {},
+    functionPath: '',
+  } as unknown as Parameters<PagesFunction<Env>>[0];
+}
+
+const VALID_JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]);
+const VALID_PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+
+async function authenticate(env: Env): Promise<string> {
+  const req = new Request('https://dishbook.pages.dev/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://dishbook.pages.dev' },
+    body: JSON.stringify({ passcode: 'secret-family-pin' }),
+  });
+  const res = await loginPost(makeCtx(req, env));
+  expect(res.status).toBe(200);
+  const cookieHeader = res.headers.get('Set-Cookie');
+  expect(cookieHeader).toContain('dishbook_session=');
+  expect(cookieHeader).toContain('HttpOnly');
+  expect(cookieHeader).toContain('Secure');
+  return cookieHeader!.split(';')[0]!;
+}
+
+describe('Upload magic-byte validation & geo helpers', () => {
+  it('detects JPEG and PNG magic bytes and rejects disguised text', () => {
+    expect(detectVerifiedImageMime(VALID_JPEG)).toBe('image/jpeg');
+    expect(detectVerifiedImageMime(VALID_PNG)).toBe('image/png');
+    expect(detectVerifiedImageMime(new TextEncoder().encode('<script>alert(1)</script>'))).toBeNull();
+  });
+
+  it('computes Haversine distance and extracts neighborhood from Nominatim address', () => {
+    expect(haversineMeters(40.73061, -74.00214, 40.73061, -74.00214)).toBe(0);
+    expect(haversineMeters(40.73061, -74.00214, 40.73151, -74.00214)).toBeGreaterThan(80);
+    expect(extractAreaFromNominatim({ neighbourhood: 'West Village', city: 'New York' })).toBe('West Village');
+    expect(extractAreaFromNominatim({ suburb: 'Flushing', city: 'New York' })).toBe('Flushing');
+  });
+
+  it('parses nearby OSM restaurants and falls back gracefully on network failure', async () => {
+    const { env } = createMockEnv();
+    const fakeFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes('nominatim')) {
+        return new Response(JSON.stringify({ address: { neighbourhood: 'SoHo' } }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          elements: [
+            { type: 'node', id: 1, lat: 40.7234, lon: -74.001, tags: { name: 'Balthazar', 'addr:street': 'Spring St' } },
+          ],
+        }),
+        { status: 200 },
+      );
+    };
+
+    const res = await lookupNearbyExternalPlaces(40.7233, -74.001, env, fakeFetch);
+    expect(res.source).toBe('osm');
+    expect(res.currentArea).toBe('SoHo');
+    expect(res.places[0]?.name).toBe('Balthazar');
+    expect(res.places[0]?.area).toBe('SoHo');
+  });
+});
+
+describe('Family auth, CSRF, and rate limiting', () => {
+  it('fails closed when FAMILY_PASSCODE is unset', async () => {
+    const { env } = createMockEnv({ FAMILY_PASSCODE: '' });
+    const sessionRes = await sessionGet(makeCtx(new Request('https://dishbook.pages.dev/api/auth/session'), env));
+    expect(await sessionRes.json()).toEqual({ authenticated: false, configured: false });
+
+    const loginRes = await loginPost(
+      makeCtx(
+        new Request('https://dishbook.pages.dev/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: 'https://dishbook.pages.dev' },
+          body: JSON.stringify({ passcode: 'anything' }),
+        }),
+        env,
+      ),
+    );
+    expect(loginRes.status).toBe(503);
+  });
+
+  it('rejects cross-origin POSTs and rate limits after 10 failed attempts', async () => {
+    const { env } = createMockEnv();
+
+    const csrfRes = await loginPost(
+      makeCtx(
+        new Request('https://dishbook.pages.dev/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' },
+          body: JSON.stringify({ passcode: 'secret-family-pin' }),
+        }),
+        env,
+      ),
+    );
+    expect(csrfRes.status).toBe(403);
+
+    for (let i = 0; i < 10; i += 1) {
+      const bad = await loginPost(
+        makeCtx(
+          new Request('https://dishbook.pages.dev/api/auth/login', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Origin: 'https://dishbook.pages.dev',
+              'CF-Connecting-IP': '198.51.100.7',
+            },
+            body: JSON.stringify({ passcode: 'wrong' }),
+          }),
+          env,
+        ),
+      );
+      expect(bad.status).toBe(401);
+    }
+
+    const blocked = await loginPost(
+      makeCtx(
+        new Request('https://dishbook.pages.dev/api/auth/login', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Origin: 'https://dishbook.pages.dev',
+            'CF-Connecting-IP': '198.51.100.7',
+          },
+          body: JSON.stringify({ passcode: 'secret-family-pin' }),
+        }),
+        env,
+      ),
+    );
+    expect(blocked.status).toBe(429);
+  });
+
+  it('invalidates the session on logout', async () => {
+    const { env } = createMockEnv();
+    const cookie = await authenticate(env);
+
+    const outRes = await logoutPost(
+      makeCtx(
+        new Request('https://dishbook.pages.dev/api/auth/logout', {
+          method: 'POST',
+          headers: { Cookie: cookie, Origin: 'https://dishbook.pages.dev' },
+        }),
+        env,
+      ),
+    );
+    expect(outRes.status).toBe(200);
+
+    const listRes = await restaurantsGet(
+      makeCtx(new Request('https://dishbook.pages.dev/api/restaurants', { headers: { Cookie: cookie } }), env),
+    );
+    expect(listRes.status).toBe(401);
+  });
+});
+
+describe('Dishes, restaurants, and photo R2 lifecycle', () => {
+  it('creates restaurant + dish + photo atomically, dedupes restaurant on dish #2, serves auth-gated photo, and cleans up R2 on delete', async () => {
+    const { env, r2Objects } = createMockEnv();
+    const cookie = await authenticate(env);
+
+    // 1. Reject fake non-image upload
+    const badForm = new FormData();
+    badForm.set('restaurantName', "Joe's Pizza");
+    badForm.set('restaurantArea', 'West Village');
+    badForm.set('name', 'Pepperoni');
+    badForm.set('rating', '5');
+    badForm.set('photo', new File(['not an image'], 'fake.jpg', { type: 'image/jpeg' }));
+
+    const badRes = await dishesPost(
+      makeCtx(
+        new Request('https://dishbook.pages.dev/api/dishes', {
+          method: 'POST',
+          headers: { Cookie: cookie, Origin: 'https://dishbook.pages.dev' },
+          body: badForm,
+        }),
+        env,
+      ),
+    );
+    expect(badRes.status).toBe(422);
+
+    // 2. Valid atomic dish + new restaurant + real JPEG
+    const form = new FormData();
+    form.set('restaurantName', "Joe's Pizza");
+    form.set('restaurantArea', 'West Village');
+    form.set('name', 'Pepperoni Slice');
+    form.set('rating', '5');
+    form.set('notes', 'Crisp crust');
+    form.set('lat', '40.7306');
+    form.set('lng', '-74.0021');
+    form.set('photo', new File([VALID_JPEG], 'slice.jpg', { type: 'image/jpeg' }));
+
+    const createRes = await dishesPost(
+      makeCtx(
+        new Request('https://dishbook.pages.dev/api/dishes', {
+          method: 'POST',
+          headers: { Cookie: cookie, Origin: 'https://dishbook.pages.dev' },
+          body: form,
+        }),
+        env,
+      ),
+    );
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as { dish: { id: string; photoUrl: string }; restaurant: { id: string } };
+    expect(created.dish.photoUrl).toContain(`/api/photos/${created.dish.id}`);
+    expect(r2Objects.size).toBe(1);
+
+    // 3. Unauthenticated photo request is denied; authenticated request returns image bytes
+    const unauthPhoto = await photoGet(
+      makeCtx(new Request(`https://dishbook.pages.dev/api/photos/${created.dish.id}`), env, { id: created.dish.id }),
+    );
+    expect(unauthPhoto.status).toBe(401);
+
+    const authPhoto = await photoGet(
+      makeCtx(
+        new Request(`https://dishbook.pages.dev/api/photos/${created.dish.id}`, { headers: { Cookie: cookie } }),
+        env,
+        { id: created.dish.id },
+      ),
+    );
+    expect(authPhoto.status).toBe(200);
+    expect(authPhoto.headers.get('Content-Type')).toBe('image/jpeg');
+
+    // 4. Second dish at same restaurant name+area reuses existing restaurant (no duplicate!)
+    const dish2Res = await dishesPost(
+      makeCtx(
+        new Request('https://dishbook.pages.dev/api/dishes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Cookie: cookie, Origin: 'https://dishbook.pages.dev' },
+          body: JSON.stringify({
+            restaurantName: "joe's pizza",
+            restaurantArea: 'west village',
+            name: 'Garlic Knots',
+            rating: 2,
+          }),
+        }),
+        env,
+      ),
+    );
+    expect(dish2Res.status).toBe(201);
+    const dish2 = (await dish2Res.json()) as { dish: { id: string }; restaurant: { id: string } };
+    expect(dish2.restaurant.id).toBe(created.restaurant.id);
+
+    // 5. Search & area filtering on GET /api/restaurants
+    const searchRes = await restaurantsGet(
+      makeCtx(
+        new Request('https://dishbook.pages.dev/api/restaurants?q=pepperoni&area=west%20village', {
+          headers: { Cookie: cookie },
+        }),
+        env,
+      ),
+    );
+    expect(searchRes.status).toBe(200);
+    const searchBody = (await searchRes.json()) as { restaurants: Array<{ dishCount: number }>; areas: Array<{ area: string }> };
+    expect(searchBody.restaurants).toHaveLength(1);
+    expect(searchBody.restaurants[0]?.dishCount).toBe(2);
+    expect(searchBody.areas[0]?.area).toBe('West Village');
+
+    // 6. Patch dish rating and name
+    const patchRes = await dishPatch(
+      makeCtx(
+        new Request(`https://dishbook.pages.dev/api/dishes/${dish2.dish.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Cookie: cookie, Origin: 'https://dishbook.pages.dev' },
+          body: JSON.stringify({ name: 'Garlic Knots (too oily)', rating: 1 }),
+        }),
+        env,
+        { id: dish2.dish.id },
+      ),
+    );
+    expect(patchRes.status).toBe(200);
+
+    // 7. Delete dish #2 and then delete restaurant (which removes dish #1's R2 object too!)
+    const delDish = await dishDelete(
+      makeCtx(
+        new Request(`https://dishbook.pages.dev/api/dishes/${dish2.dish.id}`, {
+          method: 'DELETE',
+          headers: { Cookie: cookie, Origin: 'https://dishbook.pages.dev' },
+        }),
+        env,
+        { id: dish2.dish.id },
+      ),
+    );
+    expect(delDish.status).toBe(200);
+    expect(r2Objects.size).toBe(1);
+
+    const delPlace = await restaurantDelete(
+      makeCtx(
+        new Request(`https://dishbook.pages.dev/api/restaurants/${created.restaurant.id}`, {
+          method: 'DELETE',
+          headers: { Cookie: cookie, Origin: 'https://dishbook.pages.dev' },
+        }),
+        env,
+        { id: created.restaurant.id },
+      ),
+    );
+    expect(delPlace.status).toBe(200);
+    expect(r2Objects.size).toBe(0);
+  });
+
+  it('rejects invalid coordinates on /api/nearby', async () => {
+    const { env } = createMockEnv();
+    const cookie = await authenticate(env);
+    const res = await nearbyGet(
+      makeCtx(new Request('https://dishbook.pages.dev/api/nearby?lat=999&lng=0', { headers: { Cookie: cookie } }), env),
+    );
+    expect(res.status).toBe(422);
+  });
+});

@@ -1,0 +1,264 @@
+/* Gesture components: swipe row, slide to confirm, hold to confirm, pull to refresh.
+   Colors come from the semantic roles only. Drags set transforms inline (motion values);
+   CSS here owns layout, color and the non-spatial state changes. */
+
+/* ── Swipe row ─────────────────────────────────────────────── */
+.swipe-row {
+    position: relative;
+    overflow: clip;
+    isolation: isolate;
+}
+.inset-list-group > .swipe-row:first-child {
+    border-start-start-radius: var(--r-card);
+    border-start-end-radius: var(--r-card);
+}
+.inset-list-group > .swipe-row:last-child {
+    border-end-start-radius: var(--r-card);
+    border-end-end-radius: var(--r-card);
+}
+
+.swipe-row-content {
+    position: relative;
+    z-index: 1;
+    background: var(--color-surface);
+    color: var(--color-fg);
+    /* Invisible at rest (same fill as the group); once swiped, the edge facing the tray is rounded
+     * instead of a square corner cutting into the colored action. */
+    border-radius: var(--r-control);
+    /* Vertical scrolling stays native; horizontal drags reach the row. */
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+/* Inset hairline between rows, matching ListGroup (leading inset, flush trailing edge). Rides on content with swipe. */
+.swipe-row + .swipe-row > .swipe-row-content::before {
+    content: '';
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: var(--space-4);
+    inset-inline-end: 0;
+    block-size: 1px;
+    background: var(--color-separator);
+    pointer-events: none;
+}
+
+.swipe-row + .swipe-row.swipe-row--avatar > .swipe-row-content::before {
+    inset-inline-start: calc(var(--space-4) + 36px + var(--space-3));
+}
+
+.swipe-row-content:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: -2px;
+}
+
+.swipe-row-actions {
+    position: absolute;
+    inset-block: 0;
+    display: flex;
+    overflow: hidden;
+}
+
+.swipe-row-actions--leading { inset-inline-start: 0; }
+.swipe-row-actions--trailing { inset-inline-end: 0; flex-direction: row; }
+
+.swipe-row-action {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+    padding: 0 var(--space-2);
+    border: 0;
+    font: var(--font-weight-medium) var(--text-xs) / var(--leading-tight) var(--font-sans);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: flex-grow var(--duration-slow) var(--ease-out);
+}
+
+.swipe-row-action:focus-visible {
+    outline: 2px solid var(--color-accent-fg);
+    outline-offset: -4px;
+}
+
+.swipe-row-action-icon { display: inline-flex; font-size: 1.25rem; }
+
+/* Past the full-swipe point the committing action takes the whole revealed width. */
+.swipe-row-actions[data-armed='true'] .swipe-row-action:not([data-commit='true']) { flex-grow: 0.0001; }
+.swipe-row-actions[data-armed='true'] .swipe-row-action[data-commit='true'] { flex-grow: 1000; }
+
+.swipe-row-action--accent { background: var(--color-accent); color: var(--color-accent-fg); }
+.swipe-row-action--danger { background: var(--color-danger); color: var(--color-danger-fg); }
+.swipe-row-action--warning { background: var(--color-warning); color: var(--color-warning-fg); }
+.swipe-row-action--neutral { background: var(--color-fg-subtle); color: var(--color-bg); }
+
+/* ── Slide to confirm ──────────────────────────────────────── */
+.slide-confirm {
+    --slide-inset: 4px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 56px;
+    width: 100%;
+    max-width: 22rem;
+    padding: var(--slide-inset);
+    background: var(--color-field);
+    box-shadow: inset 0 0 0 1px var(--color-separator);
+    color: var(--color-fg-muted);
+    user-select: none;
+    -webkit-user-select: none;
+    transition: background-color var(--duration-base) var(--ease-out);
+}
+
+.slide-confirm-label,
+.slide-confirm-done {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding-inline-start: 48px;
+    font: var(--font-weight-medium) var(--text-sm) / 1 var(--font-sans);
+    pointer-events: none;
+}
+
+.slide-confirm-done { color: var(--color-fg); }
+
+/* Not positioned, so the thumb still measures its inset against the track. */
+.slide-confirm-handle { display: flex; flex: none; }
+
+.slide-confirm-thumb {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    border: 0;
+    padding: 0;
+    background: var(--color-accent);
+    color: var(--color-accent-fg);
+    box-shadow: var(--shadow-sm);
+    cursor: grab;
+    touch-action: none;
+    transition: background-color var(--duration-base) var(--ease-out);
+}
+
+.slide-confirm-thumb:active { cursor: grabbing; }
+.slide-confirm-thumb:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+.slide-confirm--danger .slide-confirm-thumb { background: var(--color-danger); color: var(--color-danger-fg); }
+.slide-confirm[data-armed] { background: var(--color-accent-soft); }
+.slide-confirm--danger[data-armed] { background: var(--color-danger-soft); }
+.slide-confirm[data-confirmed] .slide-confirm-thumb { background: var(--color-success); color: var(--color-success-fg); cursor: default; }
+.slide-confirm[data-disabled] { opacity: 0.5; }
+
+/* ── Hold to confirm (raised capsule with resting radial progress track) ── */
+.hold-confirm {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 48px;
+    padding: 0 var(--space-5) 0 var(--space-3);
+    border: 0;
+    border-radius: var(--r-capsule);
+    background: var(--color-surface-raised);
+    box-shadow: var(--shadow-md);
+    color: var(--color-fg);
+    font: var(--font-weight-medium) var(--text-base) / 1 var(--font-sans);
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    transition: background-color var(--duration-base) var(--ease-out), box-shadow var(--duration-base) var(--ease-out), color var(--duration-base) var(--ease-out);
+}
+
+.hold-confirm:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+.hold-confirm--danger { --hold-color: var(--color-danger); --hold-soft: var(--color-danger-soft); }
+.hold-confirm--accent { --hold-color: var(--color-accent); --hold-soft: var(--color-accent-soft); }
+.hold-confirm[data-holding] { background: var(--hold-soft); box-shadow: inset 0 0 0 1.5px var(--hold-color); }
+.hold-confirm:disabled:not([data-confirmed]) { opacity: 0.5; cursor: not-allowed; }
+.hold-confirm[data-confirmed] { background: var(--color-success-soft); box-shadow: inset 0 0 0 1.5px var(--color-success); color: var(--color-success-text); cursor: default; }
+
+.hold-confirm-glyph { display: grid; place-items: center; width: 30px; height: 30px; flex: none; }
+.hold-confirm-glyph > * { grid-area: 1 / 1; }
+.hold-confirm-ring { width: 100%; height: 100%; transform: rotate(-90deg); }
+.hold-confirm-ring circle { fill: none; stroke-width: 2; }
+.hold-confirm-icon { display: grid; font-size: var(--text-sm); color: var(--hold-color); }
+/* Resting radial track stays visible around the icon so the control reads as a hold-to-fill ring before press. */
+.hold-confirm-ring-track { stroke: color-mix(in oklch, var(--hold-color) 28%, transparent); transition: stroke var(--duration-base) var(--ease-out); }
+.hold-confirm[data-holding] .hold-confirm-ring-track { stroke: color-mix(in oklch, var(--hold-color) 38%, transparent); }
+.hold-confirm[data-confirmed] .hold-confirm-icon { color: var(--color-success); }
+.hold-confirm-ring-fill { stroke: var(--hold-color); stroke-linecap: round; }
+.hold-confirm[data-confirmed] .hold-confirm-ring-fill { stroke: var(--color-success); }
+
+@media (hover: hover) and (pointer: fine) {
+    .hold-confirm:not([data-confirmed]):hover { box-shadow: var(--shadow-lg); }
+}
+
+/* ── Pull to refresh ───────────────────────────────────────── */
+.pull-refresh {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.pull-refresh-scroller {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+}
+
+
+.pull-refresh-indicator {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    z-index: 2;
+    width: 36px;
+    height: 36px;
+    margin-left: -18px;
+    display: grid;
+    place-items: center;
+    background: var(--color-surface-raised);
+    box-shadow: var(--shadow-md);
+    color: var(--color-accent);
+    pointer-events: none;
+}
+
+.pull-refresh-indicator svg { width: 22px; height: 22px; transform: rotate(-90deg); }
+.pull-refresh-indicator circle { fill: none; stroke-width: 2.5; }
+.pull-refresh-track { stroke: var(--color-border); }
+.pull-refresh-arc { stroke: currentColor; stroke-linecap: round; }
+.pull-refresh[data-armed] .pull-refresh-indicator { color: var(--color-accent-text); }
+.pull-refresh[data-phase='refreshing'] .pull-refresh-indicator svg { animation: pull-refresh-spin 0.8s linear infinite; }
+
+@keyframes pull-refresh-spin {
+    from { transform: rotate(-90deg); }
+    to { transform: rotate(270deg); }
+}
+
+/* Keyboard route: hidden until focused, then sits over the top edge. */
+.pull-refresh-keyboard {
+    position: absolute;
+    top: var(--space-2);
+    left: 50%;
+    z-index: 3;
+    transform: translateX(-50%);
+    clip-path: inset(50%);
+}
+
+.pull-refresh-keyboard:focus-within { clip-path: none; }
+.pull-refresh-keyboard .btn { min-height: 44px; }
+
+@media (prefers-reduced-motion: reduce) {
+    .pull-refresh[data-phase='refreshing'] .pull-refresh-indicator svg { animation-duration: 2.4s; }
+    .swipe-row-action { transition: none; }
+}

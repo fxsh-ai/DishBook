@@ -1,0 +1,189 @@
+/* ── Choice controls: switch, checkbox, radio, slider. Imported by forms.css. ──
+   Disabled follows the button rule: neutral --color-fill-disabled with --color-fg-disabled marks, never the accent.
+   The :not(.btn) selectors outrank press.css's global fade, which loads later. */
+
+/* ── Switch ── */
+.kit-switch-row { display: inline-flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 44px; cursor: pointer; color: var(--color-fg); }
+.kit-switch {
+    --switch-w: 51px;
+    --switch-h: 31px;
+    --switch-pad: 2px;
+    --switch-thumb: calc(var(--switch-h) - 2 * var(--switch-pad));
+    position: relative;
+    flex-shrink: 0;
+    box-sizing: border-box;
+    inline-size: var(--switch-w);
+    block-size: var(--switch-h);
+    padding: var(--switch-pad);
+    border-radius: var(--r-capsule, var(--r-sheet));
+    background: var(--color-switch-off);
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: background-color var(--duration-base) var(--ease-out);
+}
+.kit-switch-row:has(.kit-switch[data-disabled]) { color: var(--color-fg-disabled); cursor: not-allowed; }
+/* 44px hit area around the 31px track. */
+.kit-switch::before { content: ''; position: absolute; inset: calc((var(--switch-h) - 44px) / 2) -2px; }
+.kit-switch[data-checked] { background: var(--color-accent); }
+.kit-switch:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+/* Disabled: the whole control fades as one, so track, white knob and state keep their contrast. */
+.kit-switch[data-disabled]:not(.btn) { opacity: 0.4; cursor: not-allowed; }
+.kit-switch-thumb {
+    display: block;
+    inline-size: var(--switch-thumb);
+    block-size: var(--switch-thumb);
+    border-radius: var(--r-capsule, var(--r-sheet));
+    background: var(--color-accent-fg);
+    box-shadow: var(--shadow-thumb);
+    transform-origin: left center;
+    transition: translate var(--duration-spring) var(--ease-spring), scale var(--duration-slow) var(--ease-spring);
+}
+.kit-switch-thumb[data-checked] { translate: calc(var(--switch-w) - var(--switch-h)) 0; transform-origin: right center; }
+/* Squish: the held thumb stretches toward the side it will travel to. */
+.kit-switch:active:not([data-disabled]) .kit-switch-thumb { scale: 1.22 1; }
+
+/* ── Checkbox ── */
+.kit-check-row { display: inline-flex; align-items: center; gap: var(--space-3); min-height: 44px; cursor: pointer; color: var(--color-fg); }
+.kit-check-row[data-disabled] { cursor: not-allowed; color: var(--color-fg-disabled); }
+.kit-checkbox {
+    --check-size: 22px;
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+    box-sizing: border-box;
+    inline-size: var(--check-size);
+    block-size: var(--check-size);
+    padding: 0;
+    border: 1.5px solid var(--color-border-control);
+    border-radius: calc(var(--r-control) / 2);
+    background: var(--color-surface);
+    color: var(--color-accent-fg);
+    cursor: pointer;
+    transition: border-color var(--duration-base) var(--ease-out), scale var(--duration-fast) var(--ease-out);
+}
+.kit-checkbox::before { content: ''; position: absolute; inset: -11px; }
+.kit-checkbox[data-checked], .kit-checkbox[data-indeterminate] { border-color: var(--color-accent); }
+.kit-checkbox:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+:is(.kit-checkbox, .kit-radio)[data-disabled]:not(.btn) { opacity: 1; border-color: var(--color-fg-disabled); background: var(--color-fill-disabled); cursor: not-allowed; }
+.kit-checkbox[data-disabled] .kit-checkbox-fill, .kit-radio[data-disabled][data-checked] { background: var(--color-fg-disabled); }
+.kit-checkbox-fill {
+    position: absolute;
+    inset: -1.5px;
+    border-radius: inherit;
+    background: var(--color-accent);
+    opacity: 0;
+    scale: 0.5;
+    transition: scale var(--duration-spring) var(--ease-spring), opacity var(--duration-base) var(--ease-out);
+}
+.kit-checkbox[data-checked] .kit-checkbox-fill,
+.kit-checkbox[data-indeterminate] .kit-checkbox-fill { opacity: 1; scale: 1; }
+.kit-checkbox-tick { position: relative; inline-size: 14px; block-size: 14px; overflow: visible; }
+.kit-checkbox-tick path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    transition: stroke-dashoffset var(--duration-slow) var(--ease-out);
+}
+.kit-checkbox[data-checked] .kit-checkbox-tick path,
+.kit-checkbox[data-indeterminate] .kit-checkbox-tick path { stroke-dashoffset: 0; transition-delay: 60ms; }
+.kit-check-label { position: relative; transition: color var(--duration-slow) var(--ease-out); }
+.kit-check-label[data-strike]::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    top: 52%;
+    block-size: 1.5px;
+    border-radius: 4px;
+    background: currentColor;
+    scale: 0 1;
+    transform-origin: left center;
+    transition: scale var(--duration-slow) var(--ease-out);
+}
+.kit-check-row:has(.kit-checkbox[data-checked]) .kit-check-label[data-strike] { color: var(--color-fg-subtle); }
+.kit-check-row:has(.kit-checkbox[data-checked]) .kit-check-label[data-strike]::after { scale: 1 1; transition-delay: 80ms; }
+
+/* ── Radio ── */
+.kit-radio-group { display: flex; flex-direction: column; gap: var(--space-1); }
+.kit-radio {
+    --radio-size: 22px;
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+    box-sizing: border-box;
+    inline-size: var(--radio-size);
+    block-size: var(--radio-size);
+    padding: 0;
+    border: 1.5px solid var(--color-border-control);
+    border-radius: 50%;
+    background: var(--color-surface);
+    cursor: pointer;
+    transition:
+        border-color var(--duration-base) var(--ease-out),
+        background-color var(--duration-base) var(--ease-out),
+        scale var(--duration-fast) var(--ease-out);
+}
+.kit-radio::before { content: ''; position: absolute; inset: -11px; }
+/* Press: the box or ring dips slightly under the finger, the same answer a button gives. */
+:is(.kit-checkbox, .kit-radio):active:not([data-disabled]) { scale: 0.9; }
+.kit-radio[data-checked] { border-color: var(--color-accent); background: var(--color-accent); }
+.kit-radio:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+.kit-radio-dot {
+    inline-size: 8px;
+    block-size: 8px;
+    border-radius: 50%;
+    background: var(--color-accent-fg);
+    scale: 0;
+    transition: scale var(--duration-spring) var(--ease-spring);
+}
+.kit-radio-dot[data-checked] { scale: 1; }
+
+/* ── Slider (elastic) ── */
+.kit-eslider { display: flex; align-items: center; inline-size: 100%; min-height: 44px; touch-action: none; }
+.kit-eslider[data-disabled] .kit-eslider-control { cursor: not-allowed; }
+.kit-eslider[data-disabled] .kit-eslider-indicator { background: var(--color-fg-disabled); }
+/* Dark's thumb grey equals the off track, so a disabled thumb keeps a rim to stay findable. */
+.kit-eslider[data-disabled] .kit-eslider-thumb {
+    background: var(--color-thumb);
+    box-shadow: var(--shadow-thumb), inset 0 0 0 1px var(--color-border-strong);
+    cursor: not-allowed;
+}
+.kit-eslider-control { position: relative; display: flex; align-items: center; inline-size: 100%; min-height: 44px; cursor: pointer; }
+.kit-eslider-stretch { inline-size: 100%; will-change: transform; }
+.kit-eslider-track {
+    position: relative;
+    inline-size: 100%;
+    block-size: 8px;
+    border-radius: var(--r-capsule, var(--r-sheet));
+    background: var(--color-switch-off);
+    overflow: hidden;
+}
+.kit-eslider-indicator { block-size: 100%; border-radius: inherit; background: var(--color-accent); }
+.kit-eslider-thumb {
+    inline-size: 26px;
+    block-size: 26px;
+    border-radius: 50%;
+    background: var(--color-accent-fg);
+    box-shadow: var(--shadow-thumb);
+    cursor: grab;
+}
+.kit-eslider-thumb:has(:focus-visible) { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+.kit-eslider-thumb[data-dragging] { cursor: grabbing; }
+
+@media (prefers-reduced-motion: reduce) {
+    .kit-switch-thumb,
+    .kit-checkbox-fill,
+    .kit-radio-dot { transition-property: opacity; }
+    .kit-checkbox-fill { scale: 1; }
+    .kit-radio-dot { scale: 1; opacity: 0; transition: opacity var(--duration-base) var(--ease-out); }
+    .kit-radio-dot[data-checked] { opacity: 1; }
+    .kit-check-label[data-strike]::after { transition: opacity var(--duration-base) var(--ease-out); scale: 1 1; opacity: 0; }
+    .kit-check-row:has(.kit-checkbox[data-checked]) .kit-check-label[data-strike]::after { opacity: 1; }
+    .kit-switch:active .kit-switch-thumb { scale: none; }
+    :is(.kit-checkbox, .kit-radio):active { scale: none; }
+}

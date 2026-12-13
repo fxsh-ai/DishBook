@@ -1,0 +1,94 @@
+/* ── Shared Glass Surfaces Module: components/glass.css (UI-GLASS-2) ── */
+/* Translucent glass fill, high-saturation backdrop blur, top specular rim via pseudo-element mask,
+ * inner specular highlight + bottom shade, and liquid lens tokens. */
+
+:root {
+    --kit-lens-border: 1px solid rgba(255, 255, 255, 0.22);
+    --kit-lens-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 -1px 0 rgba(0, 0, 0, 0.22), 0 2px 10px rgba(0, 0, 0, 0.24);
+    /* Neutral frosted floor (>=76% surface/bg tint) + specular rim so glass controls stay legible over saturated imagery. */
+    --kit-glass-neutral-floor: light-dark(
+        color-mix(in oklch, var(--color-surface) 84%, transparent),
+        color-mix(in oklch, var(--color-bg) 76%, transparent)
+    );
+    --kit-glass-neutral-hover: light-dark(
+        color-mix(in oklch, var(--color-surface) 92%, transparent),
+        color-mix(in oklch, var(--color-surface) 84%, transparent)
+    );
+    --kit-glass-rim:
+        inset 0 1px 0 light-dark(color-mix(in oklch, var(--color-surface) 92%, transparent), color-mix(in oklch, var(--color-fg) 26%, transparent)),
+        inset 0 0 0 1px light-dark(color-mix(in oklch, var(--color-fg) 14%, transparent), color-mix(in oklch, var(--color-fg) 20%, transparent));
+}
+
+:root[data-theme='light'] {
+    --kit-lens-border: 1px solid rgba(255, 255, 255, 0.82);
+    --kit-lens-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 0 rgba(74, 52, 36, 0.09), 0 2px 8px rgba(74, 52, 36, 0.12);
+}
+
+.glass-card,
+.glass-panel {
+    position: relative;
+    background: var(--universal-glass-bg);
+    -webkit-backdrop-filter: var(--universal-glass-blur);
+    backdrop-filter: var(--universal-glass-blur);
+    border: var(--universal-glass-border);
+    border-radius: var(--r-card);
+    box-shadow: var(--universal-glass-shadow);
+    padding: 0.85rem;
+    box-sizing: border-box;
+    max-width: 100%;
+    transition-property: transform, opacity, background-color, border-color, box-shadow, color;
+}
+
+/* A flat GlassCard row is painted here, not inline, so a row's :hover fill (surfaces.css) can apply. */
+[data-surface="flat"] {
+    background: transparent;
+    box-shadow: none;
+}
+
+/* Tactile raised card: opaque raised surface and stronger elevation instead of translucent blur or an outline border. */
+.pressable-card {
+    background: var(--color-surface-raised);
+    border: 0;
+    box-shadow: var(--shadow-md);
+    cursor: pointer;
+    touch-action: manipulation;
+}
+@media (hover: hover) and (pointer: fine) {
+    .pressable-card:not(:disabled):hover {
+        box-shadow: var(--shadow-lg);
+    }
+}
+
+/* Floating chrome only (sheets, tab bar): top-brighter-than-bottom specular hairline edge on a pseudo-element of the glass
+ * surface itself (never an ancestor, preserving UI-BLUR-6 and backdrop-filter isolation). */
+.modal-card::before,
+.kit-tabbar::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background-image: var(--universal-glass-rim);
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+    transform: translate(var(--glass-outline-x, 0px), var(--glass-outline-y, 0px));
+    pointer-events: none;
+    z-index: 2;
+}
+
+
+/* Boxless glass wrapper holding real glass. Opacity on a boxless wrapper (no backdrop-filter
+ * of its own) makes it a new backdrop root above its nested glass cards, leaving them blurring
+ * nothing for the whole fade. Real blurring cards (e.g. ListGroup, ThisWeekStrip) are already
+ * backdrop roots and must still fade with their flat rows on page entrance. */
+.universal-page-enter .glass-card[data-glass-boxless]:has(.glass-card:not([data-glass-boxless])),
+.transition-anim-page-entering .glass-card[data-glass-boxless]:has(.glass-card:not([data-glass-boxless])),
+#appUI [data-page-entrance-active="true"] .glass-card[data-glass-boxless]:has(.glass-card:not([data-glass-boxless])),
+#root [data-page-entrance-active="true"] .glass-card[data-glass-boxless]:has(.glass-card:not([data-glass-boxless])),
+[data-page-entrance-active="true"] .glass-card[data-glass-boxless]:has(.glass-card:not([data-glass-boxless])),
+.entrance--glass:not(.is-entered) .glass-card[data-glass-boxless] > :has(.glass-card:not([data-glass-boxless])),
+.waterfall-cascade-item--glass:not(.is-entered) .glass-card[data-glass-boxless] > :has(.glass-card:not([data-glass-boxless])) {
+    animation: none !important;
+}

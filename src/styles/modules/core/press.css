@@ -1,0 +1,137 @@
+/* ── Neurex Sub-Module: core/press.css ── */
+/* The one press model for every pressable surface: a scale to 0.97 while held,
+   a small overshoot on release, a background lift on fine-pointer hover.
+   Nothing else in the bundle may restate these numbers. Segmented-toggle
+   segments are excluded: their sliding thumb is the feedback. */
+
+:root {
+    --press-scale-value: 0.97;
+    /* Press no longer touches brightness; the vars stay defined as neutral values for older rules that still read them. */
+    --press-brightness-value: 1;
+    --press-hover-brightness-value: 1;
+    --press-down-transition: transform 90ms cubic-bezier(0.25, 1, 0.5, 1);
+    --press-up-transition: transform 200ms cubic-bezier(0.34, 1.36, 0.64, 1);
+    --press-transition: var(--press-up-transition);
+}
+
+:where(.pressable, button, .btn, a.btn, [role="button"], [data-ui="pressable-card"]) {
+    position: relative;
+}
+
+.pressable,
+button,
+.btn,
+a.btn,
+[role="button"],
+[data-ui="pressable-card"] {
+    transform-box: fill-box;
+    transform-origin: center;
+    -webkit-tap-highlight-color: transparent;
+    transition: var(--press-up-transition), background-color var(--ui-dur) var(--ui-ease), box-shadow var(--ui-dur) var(--ui-ease), color var(--ui-dur) var(--ui-ease), border-color var(--ui-dur) var(--ui-ease), opacity 160ms ease-out;
+}
+
+.pressable:active:not(:disabled):not([aria-disabled="true"]),
+button:active:not(:disabled):not([aria-disabled="true"]),
+.btn:active:not(:disabled):not([aria-disabled="true"]),
+a.btn:active:not(:disabled):not([aria-disabled="true"]),
+[role="button"]:active:not(:disabled):not([aria-disabled="true"]),
+[data-ui="pressable-card"]:active:not(:disabled),
+[data-pressed="true"]:not(:disabled),
+.is-pressed-held:not(:disabled) {
+    transform: scale(var(--press-scale-value)) !important;
+    transition: var(--press-down-transition), background-color var(--ui-dur) var(--ui-ease), box-shadow var(--ui-dur) var(--ui-ease), color var(--ui-dur) var(--ui-ease), border-color var(--ui-dur) var(--ui-ease), opacity 160ms ease-out;
+}
+
+:is(.toggle-tab-btn, .universal-segmented-toggle button, .slide-confirm-thumb):active {
+    transform: none !important;
+}
+
+/* .btn and .icon-btn draw disabled with their own neutral fill, so fading them too would double-dim. */
+button:disabled:not(.btn, .icon-btn),
+[data-ui="pressable-card"]:disabled,
+[aria-disabled="true"]:not(.btn, .icon-btn) {
+    opacity: 0.45;
+}
+
+.btn[data-ui-variant="secondary"]:is(:active, [data-pressed="true"]):not(:disabled):not([data-press-cancelled="true"]) {
+    background: var(--color-fill-active) !important;
+}
+
+/* Disabled is drawn by its neutral fill and subtle ink (buttonTheme.ts), not by fading the variant;
+   loading (aria-busy) keeps its variant with the spinner. */
+.btn:disabled,
+.btn[aria-disabled="true"] { cursor: not-allowed; }
+.btn[aria-busy="true"] { opacity: 1; cursor: progress; }
+
+/* Hover only changes the fill. It must not restate `transition`: it out-ranks the :active rule
+   and would make a held, hovered control use the slow release tween. */
+@media (hover: hover) and (pointer: fine) {
+    .btn[data-ui-variant="traditional"]:hover:not(:disabled),
+    .btn[data-ui-variant="ghost"]:hover:not(:disabled):not([aria-pressed="true"]) {
+        background: var(--universal-glass-bg-hover) !important;
+    }
+
+    .btn[data-ui-variant="secondary"]:hover:not(:disabled) {
+        background: var(--color-fill-hover) !important;
+    }
+
+    /* Filled controls keep their fill on hover: the glass tint would sit under light ink and hide the label. */
+    .btn[data-ui-variant="primary"]:hover:not(:disabled),
+    .btn[data-ui-variant="danger"]:hover:not(:disabled),
+    .btn[data-ui-variant="ghost"][aria-pressed="true"]:hover:not(:disabled) {
+        filter: brightness(1.08);
+    }
+
+    .btn:is([data-ui-variant="tinted"], [data-ui-variant="plain"]):hover:not(:disabled) {
+        background: color-mix(in oklab, var(--color-accent-soft), var(--color-accent) 12%) !important;
+    }
+    .btn[data-ui-variant="destructive"]:hover:not(:disabled) {
+        background: color-mix(in oklab, var(--color-danger-soft), var(--color-danger) 12%) !important;
+    }
+
+    .btn[data-ui-variant="accent"]:hover:not(:disabled) {
+        background: linear-gradient(135deg, rgba(229, 138, 107, 0.98) 0%, rgba(238, 154, 124, 0.9) 100%) !important;
+    }
+}
+
+/* Press steps each fill one notch past hover, so every variant answers a touch, not only secondary.
+   A press cancelled by a drag or scroll (pressGuard) drops the fill with the scale. */
+.btn:is([data-ui-variant="primary"], [data-ui-variant="danger"]):is(:active, [data-pressed="true"]):not(:disabled):not([data-press-cancelled="true"]) { filter: brightness(0.9); }
+.btn:is([data-ui-variant="tinted"], [data-ui-variant="plain"]):is(:active, [data-pressed="true"]):not(:disabled):not([data-press-cancelled="true"]) {
+    background: color-mix(in oklab, var(--color-accent-soft), var(--color-accent) 22%) !important;
+}
+.btn[data-ui-variant="destructive"]:is(:active, [data-pressed="true"]):not(:disabled):not([data-press-cancelled="true"]) {
+    background: color-mix(in oklab, var(--color-danger-soft), var(--color-danger) 22%) !important;
+}
+
+.pressable:focus-visible,
+button:focus-visible,
+.btn:focus-visible,
+a.btn:focus-visible,
+[role="button"]:focus-visible,
+[data-ui="pressable-card"]:focus-visible {
+    outline: 2px solid var(--ui-accent);
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pressable,
+    button,
+    .btn,
+    a.btn,
+    [role="button"],
+    [data-ui="pressable-card"] {
+        transition: background-color var(--ui-dur) var(--ui-ease), box-shadow var(--ui-dur) var(--ui-ease), color var(--ui-dur) var(--ui-ease), border-color var(--ui-dur) var(--ui-ease), opacity 160ms ease-out;
+    }
+
+    .pressable:active:not(:disabled),
+    button:active:not(:disabled),
+    .btn:active:not(:disabled),
+    a.btn:active:not(:disabled),
+    [role="button"]:active:not(:disabled),
+    [data-ui="pressable-card"]:active:not(:disabled),
+    [data-pressed="true"]:not(:disabled),
+    .is-pressed-held:not(:disabled) {
+        transform: none !important;
+    }
+}

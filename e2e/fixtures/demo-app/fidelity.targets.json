@@ -1,0 +1,388 @@
+{
+  "home": {
+    "nav": {
+      "backgrounds": [
+        [
+          255,
+          255,
+          255,
+          0.08
+        ]
+      ],
+      "seenFill": [
+        [
+          42,
+          44,
+          50,
+          1
+        ],
+        [
+          42,
+          44,
+          50,
+          1
+        ]
+      ],
+      "color": [
+        242,
+        243,
+        245,
+        1
+      ],
+      "borderWidth": 1,
+      "borderColor": [
+        255,
+        255,
+        255,
+        0.14
+      ],
+      "boxShadow": "none"
+    },
+    "today card": {
+      "backgrounds": [
+        [
+          255,
+          255,
+          255,
+          0.08
+        ]
+      ],
+      "seenFill": [
+        [
+          42,
+          44,
+          50,
+          1
+        ],
+        [
+          42,
+          44,
+          50,
+          1
+        ]
+      ],
+      "color": [
+        242,
+        243,
+        245,
+        1
+      ],
+      "borderWidth": 1,
+      "borderColor": [
+        255,
+        255,
+        255,
+        0.14
+      ],
+      "boxShadow": "none"
+    },
+    "start button": {
+      "backgrounds": [
+        [
+          110,
+          160,
+          255,
+          1
+        ]
+      ],
+      "seenFill": [
+        [
+          110,
+          160,
+          255,
+          1
+        ],
+        [
+          110,
+          160,
+          255,
+          1
+        ]
+      ],
+      "color": [
+        12,
+        18,
+        32,
+        1
+      ],
+      "borderWidth": 1,
+      "borderColor": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": "none"
+    }
+  },
+  "settings": {
+    "export button": {
+      "backgrounds": [
+        [
+          255,
+          255,
+          255,
+          0.08
+        ]
+      ],
+      "seenFill": [
+        [
+          42,
+          44,
+          50,
+          1
+        ],
+        [
+          42,
+          44,
+          50,
+          1
+        ]
+      ],
+      "color": [
+        242,
+        243,
+        245,
+        1
+      ],
+      "borderWidth": 1,
+      "borderColor": [
+        255,
+        255,
+        255,
+        0.14
+      ],
+      "boxShadow": "none"
+    },
+    "name field": {
+      "backgrounds": [
+        [
+          255,
+          255,
+          255,
+          0.08
+        ]
+      ],
+      "seenFill": [
+        [
+          42,
+          44,
+          50,
+          1
+        ],
+        [
+          42,
+          44,
+          50,
+          1
+        ]
+      ],
+      "color": [
+        242,
+        243,
+        245,
+        1
+      ],
+      "borderWidth": 1,
+      "borderColor": [
+        255,
+        255,
+        255,
+        0.14
+      ],
+      "boxShadow": "none"
+    },
+    "disabled save button": {
+      "backgrounds": [
+        [
+          255,
+          255,
+          255,
+          0.06
+        ]
+      ],
+      "seenFill": [
+        [
+          38,
+          40,
+          45,
+          1
+        ],
+        [
+          38,
+          40,
+          45,
+          1
+        ]
+      ],
+      "color": [
+        242,
+        243,
+        245,
+        0.38
+      ],
+      "borderWidth": 1,
+      "borderColor": [
+        255,
+        255,
+        255,
+        0.08
+      ],
+      "boxShadow": "none"
+    }
+  },
+  "kit": {
+    "kit card": {
+      "backgrounds": [
+        [
+          31,
+          34,
+          39,
+          0.55
+        ]
+      ],
+      "seenFill": [
+        [
+          28,
+          30,
+          36,
+          1
+        ],
+        [
+          28,
+          30,
+          36,
+          1
+        ]
+      ],
+      "color": [
+        237,
+        238,
+        240,
+        1
+      ],
+      "borderWidth": 1,
+      "borderColor": [
+        255,
+        255,
+        255,
+        0.14
+      ],
+      "boxShadow": "oklch(1 0 0 / 0.18) 0px 1px 0px 0px inset, oklch(0 0 0 / 0.4) 0px 1px 1px 0px, oklch(0 0 0 / 0.5) 0px 3px 8px -2px"
+    },
+    "kit action button": {
+      "backgrounds": [
+        [
+          162,
+          165,
+          168,
+          0.18
+        ]
+      ],
+      "seenFill": [
+        [
+          49,
+          51,
+          56,
+          1
+        ],
+        [
+          49,
+          51,
+          56,
+          1
+        ]
+      ],
+      "color": [
+        237,
+        238,
+        240,
+        1
+      ],
+      "borderWidth": 0,
+      "borderColor": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": "none"
+    },
+    "kit disabled button": {
+      "backgrounds": [
+        [
+          162,
+          165,
+          168,
+          0.09
+        ]
+      ],
+      "seenFill": [
+        [
+          36,
+          39,
+          44,
+          1
+        ],
+        [
+          36,
+          39,
+          44,
+          1
+        ]
+      ],
+      "color": [
+        102,
+        105,
+        110,
+        1
+      ],
+      "borderWidth": 0,
+      "borderColor": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": "none"
+    },
+    "kit badge": {
+      "backgrounds": [
+        [
+          31,
+          34,
+          39,
+          0.55
+        ]
+      ],
+      "seenFill": [
+        [
+          28,
+          30,
+          36,
+          1
+        ],
+        [
+          28,
+          30,
+          36,
+          1
+        ]
+      ],
+      "color": [
+        237,
+        238,
+        240,
+        1
+      ],
+      "borderWidth": 1,
+      "borderColor": [
+        255,
+        255,
+        255,
+        0.14
+      ],
+      "boxShadow": "none"
+    }
+  }
+}

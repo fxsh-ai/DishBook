@@ -1,0 +1,284 @@
+/* ── Overlays: dialog, sheet, popover, menu, tooltip, select, combobox, toast, step sheet ──
+ * Behavior and state attributes come from Base UI. Surfaces are opaque raised fills, never glass, so
+ * every popup may fade opacity without breaking a backdrop-filter. Spatial motion (translate, scale)
+ * is swapped for a plain fade under prefers-reduced-motion at the end of this file. */
+
+@import './overlays-sheet.css';
+@import './overlays-toast.css';
+@import './overlays-palette.css';
+
+:root {
+    /* Drawer curve: fast start, long settle, matching a native bottom sheet. */
+    --ov-ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+    --ov-sheet-duration: 450ms;
+    --ov-gutter: var(--space-4);
+    --ov-popup-max: min(24rem, calc(100vw - var(--ov-gutter) * 2));
+}
+
+/* ── Backdrop: one dim layer shared by dialog, alert dialog, sheet and palette ── */
+.ov-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-overlay);
+    /* Neutral black in light; --color-overlay's blue-grey tint read heavy there. */
+    background: light-dark(oklch(0 0 0 / 0.35), var(--color-overlay));
+    transition: opacity var(--duration-slow) var(--ease-out);
+}
+.ov-backdrop[data-starting-style],
+.ov-backdrop[data-ending-style] { opacity: 0; }
+
+/* ── Dialog ── */
+.ov-dialog-viewport {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal);
+    display: grid;
+    place-items: center;
+    padding: var(--ov-gutter);
+    padding-block-end: max(var(--ov-gutter), env(safe-area-inset-bottom));
+}
+.ov-dialog-card {
+    box-sizing: border-box;
+    inline-size: min(100%, 28rem);
+    max-block-size: calc(100dvh - var(--ov-gutter) * 2);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: var(--space-6);
+    border-radius: var(--r-card);
+    background: var(--color-surface-overlay);
+    color: var(--color-fg);
+    /* The inset rim lifts the card off the dimmed page in dark, where shadow alone has nothing to darken. */
+    box-shadow: var(--shadow-overlay), inset 0 0 0 0.5px var(--color-separator);
+    outline: none;
+    transition:
+        transform var(--duration-slow) var(--ease-out),
+        opacity var(--duration-base) var(--ease-out);
+}
+.ov-dialog-card[data-size='lg'] { inline-size: min(100%, 40rem); }
+.ov-dialog-card[data-starting-style],
+.ov-dialog-card[data-ending-style] {
+    opacity: 0;
+    transform: scale(1.04);
+}
+.ov-dialog-card[data-ending-style] { transform: scale(0.98); transition-duration: var(--duration-base); }
+.ov-dialog-card:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+.ov-popup:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+/* A pointer-opened menu (context menu) focuses its popup and Chrome matches :focus-visible there; the highlighted
+   item is the menu's focus cue, and keyboard opening lands on the first item, so the container ring is dropped. */
+.ov-popup[role="menu"]:focus-visible { outline-color: transparent; }
+
+.ov-title {
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: var(--text-lg);
+    font-weight: var(--font-weight-semibold);
+    line-height: 1.3;
+    text-wrap: balance;
+}
+.ov-description {
+    margin: 0;
+    max-inline-size: none;
+    font-size: var(--text-sm);
+    line-height: 1.5;
+    color: var(--color-fg-muted);
+    text-wrap: pretty;
+}
+/* Only a description directly under its title needs the tight gap; elsewhere the layout gap spaces it. */
+.ov-title + .ov-description { margin-block-start: var(--space-2); }
+/* A form field in a dialog body sits a section's gap below the copy above it. */
+.ov-dialog-card > .kit-field { margin-block-start: var(--space-5); text-align: start; }
+/* Actions: one full-width row of equal buttons (cancel leading, confirm trailing); three or more stack. */
+.ov-actions {
+    display: flex;
+    gap: var(--space-3);
+    margin-block-start: var(--space-6);
+}
+.ov-actions > * { flex: 1 1 0; min-inline-size: 0; }
+.ov-actions:has(> :nth-child(3)) { flex-direction: column-reverse; }
+
+/* Phone: the dialog is a system alert. Centered title and copy across the full card, a tighter card, paired row. */
+/* Phone alert layout is for Dialog and AlertDialog only; the command palette reuses the card and keeps its rows start-aligned. */
+@media (width < 40rem) {
+    .ov-dialog-card:not(.ov-palette) { padding: var(--space-5); text-align: center; }
+    .ov-dialog-card:not(.ov-palette)[data-size='md'] { inline-size: min(100%, 20rem); }
+    .ov-dialog-card:not(.ov-palette) .ov-title { font-size: var(--text-base); }
+    .ov-dialog-card:not(.ov-palette) .ov-description { text-wrap: balance; }
+    .ov-dialog-card:not(.ov-palette) .ov-actions { margin-block-start: var(--space-5); gap: var(--space-2); }
+}
+/* Desktop keeps a card: copy left-aligned, buttons sized to their labels at the trailing edge. */
+@media (width >= 40rem) {
+    .ov-dialog-card .ov-actions { justify-content: flex-end; }
+    .ov-dialog-card .ov-actions > * { flex: 0 0 auto; min-inline-size: 6rem; }
+}
+
+/* ── Floating popups: popover, menu, select, combobox ── */
+.ov-positioner { z-index: var(--z-popover); }
+.ov-popup {
+    box-sizing: border-box;
+    min-inline-size: 12rem;
+    max-inline-size: var(--ov-popup-max);
+    max-block-size: var(--available-height);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: var(--r-tile);
+    background: var(--color-surface-overlay);
+    color: var(--color-fg);
+    box-shadow: var(--shadow-overlay), 0 0 0 0.5px var(--color-separator);
+    font-family: var(--font-ui);
+    font-size: var(--text-sm);
+    outline: none;
+    transform-origin: var(--transform-origin);
+    transition:
+        transform var(--duration-base) var(--ease-out),
+        opacity var(--duration-base) var(--ease-out);
+}
+.ov-popup[data-starting-style],
+.ov-popup[data-ending-style] { opacity: 0; transform: scale(0.96); }
+.ov-popup[data-ending-style] { transition-duration: var(--duration-fast); }
+.ov-popup[data-padded] { padding: var(--space-4); inline-size: max-content; }
+.ov-popup[data-list] { padding: var(--space-1); }
+.ov-popup[data-anchor-width] { min-inline-size: var(--anchor-width); }
+
+.ov-item {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-block-size: 2.75rem;
+    padding: 0 var(--space-3);
+    /* Concentric with the popup: its radius minus the list's 4px inset. */
+    border-radius: calc(var(--r-tile) - var(--space-1));
+    color: var(--color-fg);
+    cursor: default;
+    outline: 2px solid transparent; /* the highlight fill shows focus; forced-colors mode paints this */
+    outline-offset: -2px;
+    user-select: none;
+}
+@media (pointer: fine) { .ov-item { min-block-size: 2.25rem; } }
+.ov-item[data-highlighted] { background: var(--color-fill-hover); }
+.ov-item:active { background: var(--color-fill-active); }
+.ov-item[data-disabled] { color: var(--color-fg-subtle); }
+.ov-item[data-tone='danger'] { color: var(--color-danger-text); }
+/* A neutral highlight under danger text drops below 4.5:1 in dark; a danger tint keeps it above 5:1. */
+.ov-item[data-tone='danger'][data-highlighted] { background: var(--color-danger-soft); }
+.ov-item[data-tone='danger']:active { background: color-mix(in oklab, var(--color-danger-soft), var(--color-danger) 12%); }
+.ov-item-label { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-item-hint { color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
+/* Muted text on the highlight fill falls under 4.5:1 in dark, so the hint takes the row color. */
+.ov-item[data-highlighted] .ov-item-hint { color: inherit; }
+/* Shortcut hints mean nothing without a keyboard. */
+@media (pointer: coarse) { .ov-item-hint { display: none; } }
+/* Same 20px slot as the item icons, so check rows line up with icon rows. */
+.ov-item-check { display: inline-flex; flex-shrink: 0; justify-content: center; inline-size: 1.25rem; color: var(--color-accent-text); }
+.ov-separator { block-size: 1px; margin: var(--space-1) var(--space-3); background: var(--color-separator); }
+.ov-group-label {
+    padding: var(--space-2) var(--space-3) var(--space-1);
+    font-size: var(--text-xs);
+    font-weight: var(--font-weight-medium);
+    color: var(--color-fg-muted);
+}
+
+/* Context menu target: a dashed drop-zone look, so it never reads as a text field. */
+.ov-context-target {
+    display: grid;
+    place-items: center;
+    min-block-size: 6rem;
+    padding: var(--space-4);
+    border: 1.5px dashed var(--color-border-strong);
+    border-radius: var(--r-tile);
+    color: var(--color-fg-muted);
+    font-size: var(--text-sm);
+    text-align: center;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+.ov-context-target[data-popup-open] { border-color: var(--color-accent); background: var(--color-accent-soft); color: var(--color-accent-text); }
+
+/* Field-shaped trigger shared by Select and Combobox. */
+.ov-field {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    inline-size: 100%;
+    min-block-size: 3rem;
+    padding: 0 var(--space-3) 0 var(--space-4);
+    border-radius: var(--r-control);
+    border: 0;
+    background: var(--color-field);
+    color: var(--color-fg);
+    font: inherit;
+    font-size: var(--text-base);
+    text-align: start;
+    transition: box-shadow var(--duration-fast) var(--ease-out);
+}
+/* Same filled field as TextField: no edge, a 2px inset accent ring on focus or while its list is open. */
+.ov-field:focus-visible,
+.ov-field:focus-within,
+.ov-field[data-popup-open] { outline: 2px solid transparent; box-shadow: inset 0 0 0 var(--field-ring-width) var(--color-focus-ring); }
+.ov-field[data-disabled] { opacity: 0.5; cursor: not-allowed; }
+.ov-field[data-disabled] .ov-field-input { cursor: not-allowed; }
+.ov-field-value { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-field-value[data-placeholder] { color: var(--color-fg-subtle); }
+.ov-field-icon { display: inline-flex; color: var(--color-fg-muted); }
+.ov-field-input {
+    flex: 1;
+    min-inline-size: 0;
+    block-size: 2.875rem;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    outline: 2px solid transparent; /* the ring is on .ov-field:focus-within; forced-colors mode paints this */
+}
+.ov-field-input::placeholder { color: var(--color-fg-subtle); }
+.ov-empty { padding: var(--space-4) var(--space-3); color: var(--color-fg-muted); text-align: center; }
+.ov-empty:empty { display: none; }
+.ov-list:empty { display: none; }
+
+/* ── Tooltip: enters at once when another tooltip was just open (data-instant) ── */
+.ov-tooltip {
+    box-sizing: border-box;
+    max-inline-size: min(18rem, calc(100vw - var(--ov-gutter) * 2));
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--r-control);
+    background: var(--color-fg);
+    color: var(--color-bg);
+    font-family: var(--font-ui);
+    font-size: var(--text-xs);
+    line-height: 1.4;
+    transform-origin: var(--transform-origin);
+    transition:
+        transform var(--duration-base) var(--ease-out),
+        opacity var(--duration-base) var(--ease-out);
+}
+.ov-tooltip[data-starting-style],
+.ov-tooltip[data-ending-style] { opacity: 0; transform: scale(0.96); }
+.ov-tooltip[data-ending-style] { transition-duration: var(--duration-fast); }
+.ov-tooltip[data-instant] { transition-duration: 0ms; }
+.ov-tooltip-positioner { z-index: var(--z-tooltip); }
+
+/* ── Reduced motion: no travel or scale, state still reads through opacity ── */
+@media (prefers-reduced-motion: reduce) {
+    .ov-dialog-card[data-starting-style],
+    .ov-dialog-card[data-ending-style],
+    .ov-popup[data-starting-style],
+    .ov-popup[data-ending-style],
+    .ov-tooltip[data-starting-style],
+    .ov-tooltip[data-ending-style] { transform: none; }
+    .ov-sheet { transition-property: transform, opacity; }
+    .ov-sheet[data-starting-style],
+    .ov-sheet[data-ending-style],
+    .ov-step-sheet[data-starting-style],
+    .ov-step-sheet[data-ending-style] {
+        opacity: 0;
+        transform: translateY(calc(var(--drawer-snap-point-offset, 0px) + var(--drawer-swipe-movement-y, 0px)));
+    }
+    .ov-indent { transition-property: border-radius; }
+    .ov-indent[data-active] { transform: none; }
+    .ov-toast { transition-property: opacity, height; }
+    .ov-toast[data-starting-style] { opacity: 0; transform: none; }
+    .ov-toast[data-ending-style],
+    .ov-toast[data-ending-style][data-swipe-direction] { transform: translateX(var(--toast-swipe-movement-x)) translateY(var(--toast-swipe-movement-y)); }
+}

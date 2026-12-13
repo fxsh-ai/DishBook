@@ -1,0 +1,34 @@
+/* ── Legacy --ui-* names: aliases onto the semantic roles in src/styles/tokens.css. New code reads --color-* directly. ── */
+
+:root {
+    --ui-bg: var(--color-bg);
+    --ui-surface: var(--color-surface);
+    --ui-raised: var(--color-surface-raised);
+    --ui-sunken: var(--color-surface-sunken);
+
+    --ui-line: var(--color-border);
+    --ui-line-strong: var(--color-border-strong);
+
+    --ui-text: var(--color-fg);
+    --ui-text-2: var(--color-fg-muted);
+    --ui-text-3: var(--color-fg-subtle);
+
+    --ui-accent: var(--color-accent);
+    --ui-accent-bright: var(--color-accent-text);
+    --ui-accent-ink: var(--color-accent-fg);
+    --ui-accent-soft: var(--color-accent-soft);
+
+    --ui-good: var(--color-success);
+    --ui-warn: var(--color-warning);
+    --ui-bad: var(--color-danger);
+
+    --ui-shadow-overlay: var(--shadow-overlay);
+
+    --ui-ease: var(--ease-out);
+    --ui-dur: var(--duration-base);
+
+    --font-ui: var(--font-sans);
+}
+
+/* Native checkboxes, radios and sliders take the brand accent, never the browser's default blue. */
+input[type='checkbox'], input[type='radio'], input[type='range'], progress { accent-color: var(--color-accent); }

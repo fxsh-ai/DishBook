@@ -1,0 +1,545 @@
+/* Dishbook layout and culinary surfaces, strictly backed by app-kit semantic tokens. */
+
+.dl-shell {
+  min-height: 100dvh;
+  background: var(--color-bg);
+  color: var(--color-fg);
+  padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+.dl-page {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: calc(var(--space-4) + env(safe-area-inset-top, 0px)) var(--space-4) var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.dl-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.dl-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.dl-brand-icon {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--radius-xs);
+  flex-shrink: 0;
+  box-shadow: var(--shadow-sm);
+}
+
+.dl-brand-title {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--color-fg);
+  margin: 0;
+}
+
+.dl-brand-meta {
+  font-size: var(--text-xs);
+  color: var(--color-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.dl-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.dl-toolbar-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.dl-toolbar-grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.dl-area-strip {
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+  padding-bottom: var(--space-1);
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.dl-area-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.dl-area-strip .kit-chip-group {
+  flex-wrap: nowrap;
+}
+
+.dl-restaurant-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.dl-restaurant-card {
+  width: 100%;
+  text-align: left;
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.dl-restaurant-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+}
+
+.dl-restaurant-info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  flex: 1;
+}
+
+.dl-restaurant-name {
+  font-size: var(--text-lg);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-fg);
+  line-height: 1.25;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dl-restaurant-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--color-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.dl-photo-strip {
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+  width: 100%;
+  scrollbar-width: none;
+}
+
+.dl-photo-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.dl-photo-thumb {
+  position: relative;
+  flex: 0 0 6.25rem;
+  height: 6.25rem;
+  border-radius: var(--radius-xs);
+  overflow: hidden;
+  background: var(--color-surface-sunken);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dl-photo-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.dl-photo-thumb-placeholder {
+  color: var(--color-fg-subtle);
+  padding: var(--space-2);
+  text-align: center;
+  font-size: var(--text-xs);
+  line-height: 1.2;
+}
+
+.dl-thumb-rating {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+}
+
+.dl-dish-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.dl-dish-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+@media (min-width: 38rem) {
+  .dl-dish-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.dl-dish-tile {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  width: 100%;
+}
+
+.dl-dish-tile-media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: var(--color-surface-sunken);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.dl-dish-tile-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.dl-dish-tile-body {
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  width: 100%;
+}
+
+.dl-dish-name {
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dl-dish-sub {
+  font-size: var(--text-xs);
+  color: var(--color-fg-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Detail screen dish row */
+.dl-detail-dish-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.dl-detail-dish-card {
+  width: 100%;
+  padding: var(--space-3);
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  text-align: left;
+}
+
+.dl-detail-dish-photo {
+  width: 5.75rem;
+  height: 5.75rem;
+  flex-shrink: 0;
+  border-radius: var(--radius-xs);
+  overflow: hidden;
+  background: var(--color-surface-sunken);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-fg-subtle);
+}
+
+.dl-detail-dish-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.dl-detail-dish-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.dl-detail-dish-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.dl-detail-dish-notes {
+  font-size: var(--text-sm);
+  color: var(--color-fg-muted);
+  margin: 0;
+  word-break: break-word;
+}
+
+/* Docked bottom quick-log action */
+.dl-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--z-sticky, 20);
+  display: flex;
+  justify-content: center;
+  padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+  pointer-events: none;
+}
+
+.dl-dock-inner {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 22rem;
+}
+
+.dl-dock-btn {
+  width: 100%;
+  box-shadow: var(--shadow-lg);
+}
+
+/* Quick Log Drawer internals */
+.dl-log-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+}
+
+.dl-restaurant-banner {
+  padding: var(--space-3);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.dl-picker-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+}
+
+.dl-picker-suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 14rem;
+  overflow-y: auto;
+}
+
+.dl-suggestion-row {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+}
+
+.dl-photo-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.dl-photo-preview-wrap {
+  position: relative;
+  width: 100%;
+  max-height: 14rem;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--color-surface-sunken);
+}
+
+.dl-photo-preview-img {
+  width: 100%;
+  max-height: 14rem;
+  object-fit: cover;
+  display: block;
+}
+
+.dl-photo-preview-bar {
+  position: absolute;
+  right: var(--space-2);
+  bottom: var(--space-2);
+  display: flex;
+  gap: var(--space-2);
+}
+
+.dl-hidden-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* 1 to 5 Rating Tap Bar */
+.dl-rating-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.dl-rating-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.dl-rating-btn {
+  min-height: 3.5rem;
+  width: 100%;
+  padding: var(--space-2) var(--space-1);
+}
+
+.dl-rating-btn-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  line-height: 1.1;
+}
+
+.dl-rating-num {
+  font-size: var(--text-lg);
+  font-weight: var(--font-weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.dl-rating-short {
+  font-size: 0.6875rem;
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+}
+
+.dl-rating-hint {
+  font-size: var(--text-xs);
+  color: var(--color-fg-muted);
+  min-height: 1.1rem;
+}
+
+.dl-action-pair {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: var(--space-2);
+}
+
+/* Passcode Gate */
+.dl-gate-wrap {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  background: var(--color-bg);
+}
+
+.dl-gate-card {
+  width: 100%;
+  max-width: 24rem;
+  padding: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.dl-gate-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--space-3);
+}
+
+.dl-gate-icon {
+  width: 4rem;
+  height: 4rem;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+}
+
+.dl-gate-title {
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: var(--font-weight-semibold);
+  margin: 0;
+  color: var(--color-fg);
+}
+
+.dl-gate-sub {
+  font-size: var(--text-sm);
+  color: var(--color-fg-muted);
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.dl-row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.dl-row-inline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.dl-full-width {
+  width: 100%;
+}
+
+.dl-dish-lightbox {
+  width: 100%;
+  max-height: 20rem;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+  display: block;
+}

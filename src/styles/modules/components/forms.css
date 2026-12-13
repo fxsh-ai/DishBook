@@ -1,0 +1,286 @@
+@import './forms-choice.css';
+
+/* ── Form controls (src/components/forms + common/TextField, SearchInput). Semantic tokens only. ──
+   One field style: every text-entry control is a filled well (--color-field), no outline, label above in caption
+   weight, a 2px accent ring on focus. Choice controls (switch, checkbox, radio, slider) live in forms-choice.css.
+   Spatial movement (thumb slide, fill scale) uses the spring curve; color and opacity use --ease-out.
+   Under reduced motion every transform transition is dropped, color and opacity fades stay. */
+
+/* Disabled: every field keeps its fill and fades to 50%, so it reads as the same control, inert. */
+
+/* ── Field / Form ── */
+/* One label (flush, text-sm medium, muted) and one helper size (text-xs) for every field; SupportForm matches. */
+.kit-form { display: flex; flex-direction: column; gap: var(--space-5); }
+.kit-field { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.kit-field-label { font-size: var(--text-sm); font-weight: var(--font-weight-medium); line-height: var(--leading-snug); color: var(--color-fg-muted); }
+.kit-field-description { margin: 0; font-size: var(--text-xs); line-height: var(--leading-snug); color: var(--color-fg-muted); text-wrap: pretty; }
+.kit-field-description:empty { display: none; }
+.kit-field-error { margin: 0; font-size: var(--text-xs); line-height: var(--leading-snug); color: var(--color-danger-text); }
+.kit-field[data-invalid] .text-field { --text-field-edge: var(--color-danger); }
+/* Select, Combobox, NumberField and OTP slots draw their ring as an inset shadow; invalid paints it in danger. */
+.kit-field[data-invalid] :is(.ov-field, .kit-number-group, .kit-otp-slot) { box-shadow: inset 0 0 0 var(--field-ring-width) var(--color-danger); }
+/* Invalid keeps its danger edge while focused, so focus draws the outer ring instead (as DatePicker does). */
+.kit-field[data-invalid] :is(
+    .ov-field:is(:focus-visible, :focus-within, [data-popup-open]),
+    .kit-number-group:has(.kit-number-input:focus-visible),
+    .kit-otp-slot:focus-visible
+) { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+/* Invalid wins over complete: a filled but rejected code stays danger, never success green. */
+.kit-field[data-invalid] .kit-otp[data-complete] .kit-otp-slot {
+    background: light-dark(var(--color-field-hover), var(--color-field));
+    color: var(--color-fg);
+    box-shadow: inset 0 0 0 var(--field-ring-width) var(--color-danger);
+}
+
+/* ── TextField (common/TextField.tsx) ── */
+.text-field {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-height: 48px;
+    background: var(--color-field);
+    color: var(--color-fg);
+    transition: background-color var(--duration-base) var(--ease-out);
+}
+/* The shell is clipped to a squircle, so an outline on it would be cut off: focus paints the 2px drawn edge. */
+.text-field:focus-within { --text-field-edge: var(--color-focus-ring); }
+@media (hover: hover) and (pointer: fine) {
+    .text-field:not(:focus-within):hover { background: var(--color-field-hover); }
+}
+.text-field-control {
+    flex: 1;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 0 var(--space-4);
+    min-height: 48px;
+    border: 0;
+    background: transparent;
+    color: var(--color-fg);
+    font: inherit;
+    font-size: var(--text-base);
+    outline: none;
+}
+.text-field--multiline .text-field-control { padding-block: var(--space-3); resize: none; line-height: var(--leading-normal); }
+/* The visible ring is the field edge (--text-field-edge); the transparent outline shows in forced colors. */
+.text-field-control:focus-visible { outline: var(--field-ring-width) solid transparent; }
+.text-field-control::placeholder { color: var(--color-fg-subtle); }
+.text-field-control:disabled { color: var(--color-fg-disabled); cursor: not-allowed; }
+.text-field:has(.text-field-control:disabled) { opacity: 0.5; }
+
+/* ── SearchInput (composed over TextField) ── */
+.search-input {
+    inline-size: 100%;
+    padding: 0 var(--space-3) 0 var(--space-4);
+}
+.search-input-icon { flex-shrink: 0; margin-inline-end: var(--space-2); color: var(--color-fg-subtle); }
+.search-input .search-input-control { padding: 0; }
+.search-input-clear {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 44px;
+    min-block-size: 44px;
+    margin-inline-end: calc(-1 * var(--space-3));
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--color-fg-subtle);
+    cursor: pointer;
+}
+
+/* ── Rotating placeholder ── */
+.kit-rotating-field { position: relative; }
+.kit-rotating-field .text-field-control::placeholder { color: transparent; }
+.kit-rotating-hint {
+    position: absolute;
+    inset-inline-start: var(--space-4);
+    inset-inline-end: var(--space-4);
+    top: 50%;
+    translate: 0 -50%;
+    overflow: hidden;
+    pointer-events: none;
+    color: var(--color-fg-subtle);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.kit-rotating-hint > span { display: block; overflow: hidden; text-overflow: ellipsis; }
+
+/* ── NumberField ── */
+.kit-number-group {
+    display: flex;
+    align-items: stretch;
+    box-sizing: border-box;
+    inline-size: 100%;
+    /* Stepper buttons stay next to the value instead of drifting to the column edges. */
+    max-inline-size: 12.5rem;
+    min-height: 48px;
+    border-radius: var(--r-control);
+    background: var(--color-field);
+    color: var(--color-fg);
+    transition: box-shadow var(--duration-fast) var(--ease-out);
+}
+/* :where keeps this at (0,1,0) so the invalid danger ring above still wins. */
+.kit-number-group:has(:where(.kit-number-input:focus-visible)) { box-shadow: inset 0 0 0 var(--field-ring-width) var(--color-focus-ring); }
+.kit-number-group[data-disabled] { opacity: 0.5; }
+.kit-number-step {
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+    inline-size: 48px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-control);
+    background: transparent;
+    color: var(--color-fg);
+    cursor: pointer;
+}
+.kit-number-step[data-disabled] { color: var(--color-fg-disabled); cursor: not-allowed; }
+.kit-number-step:active:not([data-disabled]) { background: var(--color-fill-active); }
+@media (hover: hover) and (pointer: fine) {
+    .kit-number-step:not([data-disabled]):hover { background: var(--color-fill-hover); }
+}
+.kit-number-input {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: var(--text-base);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    outline: none;
+}
+
+/* The group draws the ring; the transparent outline shows in forced colors. */
+.kit-number-input:focus-visible { outline: var(--field-ring-width) solid transparent; }
+
+/* ── OTP ── */
+.kit-otp { display: flex; gap: var(--space-2); inline-size: 100%; justify-content: flex-start; }
+.kit-otp-separator { flex-shrink: 0; align-self: center; inline-size: 12px; block-size: 2px; border-radius: 4px; background: var(--color-fg-subtle); }
+.kit-otp-slot {
+    box-sizing: border-box;
+    /* Six 56px cells, five gaps and the separator fill a 25rem form; wider columns never stretch the cells. */
+    flex: 1 1 0;
+    min-inline-size: 40px;
+    max-inline-size: 56px;
+    block-size: 52px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-control);
+    /* Light steps one fill darker than other fields: six small wells need more body to read on the canvas. */
+    background: light-dark(var(--color-field-hover), var(--color-field));
+    color: var(--color-fg);
+    font: inherit;
+    font-size: var(--text-xl);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    caret-color: var(--color-accent);
+    /* Same borderless fill as every other field; only the focused slot draws the ring. */
+    transition: box-shadow var(--duration-fast) var(--ease-out);
+}
+/* Text inputs match :focus-visible on pointer focus too, so the current slot always shows the ring and the caret's position is never ambiguous. */
+/* Transparent outline, not none: forced-colors mode paints it, since the inset box-shadow ring is dropped there. */
+.kit-otp-slot:focus-visible { outline: 2px solid transparent; box-shadow: inset 0 0 0 var(--field-ring-width) var(--color-focus-ring); }
+.kit-otp[data-complete] .kit-otp-slot { background: var(--color-success-soft); color: var(--color-success-text); }
+.kit-otp[data-complete] .kit-otp-slot:not(:focus-visible) { box-shadow: none; }
+
+/* ── DatePicker + Calendar (React Aria) ── */
+/* The field spans its column like every input; the calendar caps at 28rem so its day grid stays square. */
+.kit-date-picker { display: flex; flex-direction: column; gap: var(--space-2); }
+.kit-date-group { display: flex; }
+/* The whole field is one button: the formatted date (or a placeholder) and a calendar glyph. */
+.kit-date-trigger {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    box-sizing: border-box;
+    inline-size: 100%;
+    min-height: 48px;
+    padding: 0 var(--space-4);
+    border: 0;
+    border-radius: var(--r-control);
+    background: var(--color-field);
+    color: var(--color-fg);
+    font: inherit;
+    font-size: var(--text-base);
+    text-align: start;
+    cursor: pointer;
+    transition: box-shadow var(--duration-fast) var(--ease-out);
+}
+.kit-date-trigger[data-focus-visible],
+.kit-date-picker[data-open] .kit-date-trigger { box-shadow: inset 0 0 0 var(--field-ring-width) var(--color-focus-ring); }
+/* RAC keeps data-pressed on the trigger while the grid is open; press.css would hold it at 0.97 and misalign it
+   with the popover, so the field only scales while a finger is down. */
+.kit-date-picker[data-open] .kit-date-trigger { transform: none !important; }
+.kit-date-trigger:focus-visible { outline: 2px solid transparent; box-shadow: inset 0 0 0 var(--field-ring-width) var(--color-focus-ring); }
+.kit-date-picker[data-invalid] .kit-date-trigger { box-shadow: inset 0 0 0 var(--field-ring-width) var(--color-danger); }
+/* Invalid keeps its danger edge while focused, so focus draws the outer ring instead. */
+.kit-date-picker[data-invalid] .kit-date-trigger:is([data-focus-visible], :focus-visible) { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+.kit-date-trigger[data-disabled] { opacity: 0.5; cursor: not-allowed; }
+.kit-date-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kit-date-value[data-placeholder] { color: var(--color-fg-subtle); }
+.kit-date-icon { flex-shrink: 0; color: var(--color-accent-text); }
+.kit-date-popover {
+    z-index: var(--z-popover);
+    /* RAC anchors to the field group, so the grid matches the field's width and start edge. */
+    inline-size: var(--trigger-width);
+    border-radius: var(--r-card);
+    background: var(--color-surface-overlay);
+    box-shadow: var(--shadow-overlay), 0 0 0 0.5px var(--color-separator);
+    transform-origin: var(--trigger-anchor-point);
+    transition: opacity var(--duration-base) var(--ease-out), scale var(--duration-base) var(--ease-out);
+}
+.kit-date-popover[data-entering] { opacity: 0; scale: 0.96; }
+.kit-date-popover[data-exiting] { opacity: 0; scale: 0.96; transition-duration: var(--duration-fast); }
+@media (width >= 40rem) { .kit-date-popover { inline-size: min(var(--trigger-width), 22rem); } }
+.kit-date-dialog { padding: var(--space-3); }
+.kit-calendar { inline-size: 100%; min-inline-size: calc(7 * 44px); max-inline-size: 28rem; color: var(--color-fg); }
+.kit-calendar header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-block-end: var(--space-2); }
+.kit-calendar header .kit-calendar-nav:first-child { margin-inline-start: -10px; }
+.kit-calendar header .kit-calendar-nav:last-child { margin-inline-end: -10px; }
+.kit-calendar-heading { margin: 0; font-size: var(--text-base); font-weight: var(--font-weight-semibold); }
+.kit-calendar-nav {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 44px;
+    block-size: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--color-accent-text);
+    cursor: pointer;
+}
+.kit-calendar-nav[data-disabled] { color: var(--color-fg-disabled); cursor: not-allowed; }
+.kit-calendar-nav[data-focus-visible] { outline: 2px solid var(--color-focus-ring); outline-offset: -2px; }
+.kit-calendar table { inline-size: 100%; table-layout: fixed; border-collapse: collapse; }
+.kit-calendar th { padding-block-end: var(--space-1); font-size: var(--text-xs); font-weight: var(--font-weight-medium); color: var(--color-fg-muted); }
+.kit-calendar td { padding: 1px 0; }
+.kit-calendar-cell {
+    display: grid;
+    place-items: center;
+    inline-size: 44px;
+    block-size: 44px;
+    margin-inline: auto;
+    border-radius: 50%;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    outline: none;
+    transition: background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
+}
+.kit-calendar-cell[data-outside-month] { display: none; }
+/* Today is accent text on the selection wash; the picked day is the one filled accent circle. */
+.kit-calendar-cell[data-today] { background: var(--color-selection); color: var(--color-selection-text); font-weight: var(--font-weight-semibold); }
+.kit-calendar-cell[data-selected] { background: var(--color-accent); color: var(--color-accent-fg); font-weight: var(--font-weight-semibold); }
+.kit-calendar-cell[data-disabled], .kit-calendar-cell[data-unavailable] { color: var(--color-fg-disabled); cursor: not-allowed; }
+.kit-calendar-cell:focus-visible, .kit-calendar-cell[data-focus-visible] { outline: 2px solid var(--color-focus-ring); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) {
+    .kit-calendar-cell:not([data-selected]):not([data-disabled]):hover,
+    .kit-calendar-nav:not([data-disabled]):hover { background: var(--color-fill-hover); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .kit-date-popover[data-entering], .kit-date-popover[data-exiting] { scale: none; }
+}

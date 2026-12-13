@@ -1,0 +1,28 @@
+/* ── Shared text and progress primitives. Surfaces live in the shared glass components. ── */
+
+.ui-progress {
+    height: 6px;
+    border-radius: var(--r-control);
+    background: var(--ui-sunken);
+    overflow: hidden;
+}
+.ui-progress > span {
+    display: block;
+    height: 100%;
+    background: var(--ui-accent);
+    border-radius: inherit;
+    transition: width 300ms var(--ui-ease);
+}
+
+.ui-title { font: 500 1.625rem/1.2 var(--font-display); letter-spacing: -0.01em; color: var(--ui-text); text-wrap: balance; }
+.ui-prose { font: 400 1.0625rem/1.6 var(--font-display); color: var(--ui-text); max-width: 68ch; user-select: text; -webkit-user-select: text; }
+.ui-meta { font: 400 0.8125rem/1.4 var(--font-ui); color: var(--ui-text-2); font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: reduce) {
+    .ui-progress > span { transition: none; }
+}
+
+/* Phones: native fields at 16px or more, so iOS Safari does not zoom the page when one is focused. */
+@media (max-width: 768px) {
+    :is(input, textarea, select) { font-size: 16px !important; }
+}

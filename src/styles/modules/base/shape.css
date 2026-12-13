@@ -1,0 +1,78 @@
+/* Shared shape primitives: capsule, circle, squircle, height-band blocks, and concentric nested surfaces.
+   Each surface is either a squircle or a true pill/circle, never a blend: squircle smoothing on a
+   half-height radius draws a flattened lozenge, so capsules and circles keep round corners. */
+
+:root {
+    --r-capsule: 9999px;
+    --r-block: 24px;
+}
+
+.shape-squircle,
+.shape-band-control,
+.shape-band-tile,
+.shape-band-card,
+.shape-band-sheet {
+    corner-shape: squircle;
+    -webkit-corner-shape: squircle;
+    corner-smoothing: var(--universal-corner-smoothing, 100%);
+    -webkit-corner-smoothing: var(--universal-corner-smoothing, 100%);
+}
+
+.shape-nested {
+    corner-shape: round;
+    -webkit-corner-shape: round;
+}
+
+.shape-capsule,
+.shape-circle {
+    corner-shape: round;
+    -webkit-corner-shape: round;
+}
+
+.shape-capsule {
+    border-radius: var(--r-capsule);
+}
+
+.shape-circle {
+    border-radius: 50%;
+}
+
+.shape-squircle,
+.shape-squircle--control,
+.shape-band-control {
+    border-radius: var(--r-control);
+    --press-container-radius: var(--r-control);
+}
+
+.shape-squircle--tile,
+.shape-band-tile {
+    border-radius: var(--r-tile);
+    --press-container-radius: var(--r-tile);
+}
+
+.shape-squircle--card {
+    border-radius: var(--r-card);
+    --press-container-radius: var(--r-card);
+}
+
+.shape-band-card {
+    border-radius: var(--r-block);
+    --press-container-radius: var(--r-block);
+}
+
+.shape-squircle--sheet,
+.shape-band-sheet {
+    border-radius: var(--r-sheet);
+    --press-container-radius: var(--r-sheet);
+}
+
+.shape-nested {
+    border-radius: var(--r-nested, max(8px, min(12px, calc(var(--press-container-radius, var(--shape-parent-radius, var(--r-block))) - var(--shape-inset, var(--press-inset-gap, 4px)))))) !important;
+}
+
+[data-glass="true"]::before,
+.modal-card::before,
+.kit-tabbar::before {
+    corner-shape: inherit;
+    -webkit-corner-shape: inherit;
+}

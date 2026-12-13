@@ -1,0 +1,25 @@
+/* ── Neurex Sub-Module: base/squircle.css ── */
+/* Shared superellipse squircle shape utilities (n = 5 clip-path is applied by
+   the Squircle wrapper; these classes provide the matching token fallback so
+   plain CSS surfaces and the SVG clip paint identical geometry). */
+
+.squircle-sm,
+.squircle-md,
+.squircle-lg {
+    corner-shape: squircle;
+    -webkit-corner-shape: squircle;
+    corner-smoothing: var(--universal-corner-smoothing,60%);
+    -webkit-corner-smoothing: var(--universal-corner-smoothing,60%);
+}
+
+.squircle-sm {
+    border-radius: var(--r-control);
+}
+
+.squircle-md {
+    border-radius: var(--r-control);
+}
+
+.squircle-lg {
+    border-radius: var(--r-card);
+}

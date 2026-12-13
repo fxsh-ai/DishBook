@@ -1,0 +1,104 @@
+/* Kit support & feedback form body styles (all colors use kit tokens). */
+
+.kit-support {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+}
+
+.kit-support__toggle {
+  width: 100%;
+}
+
+.kit-support__toggle .segmented-option {
+  flex: 1;
+  min-width: 0;
+}
+
+.kit-support__helper {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+  color: var(--color-fg-muted);
+}
+
+.kit-support__field-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* Same as .kit-field-label so every field label in the kit reads alike. */
+.kit-support__label {
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--leading-snug);
+  color: var(--color-fg-muted);
+}
+
+.kit-support__counter {
+  margin: 0;
+  text-align: right;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--ui-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.kit-support__caption {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+  color: var(--color-fg-muted);
+}
+
+.kit-support__error {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ui-bad);
+}
+
+.kit-support__submit,
+.kit-support__done-btn {
+  width: 100%;
+}
+
+.kit-support__success {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 0 4px;
+}
+
+.kit-support__success-badge {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ui-accent-soft);
+  color: var(--ui-good);
+}
+
+.kit-support__success-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ui-text);
+}
+
+.kit-support__success-body {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--ui-text-2);
+}

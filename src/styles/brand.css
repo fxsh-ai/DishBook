@@ -1,0 +1,41 @@
+/* Brand layer: warm ceramic stone neutrals + terracotta culinary accent. */
+
+:root {
+    --neutral-1: light-dark(oklch(0.988 0.004 68), oklch(0.172 0.006 55));
+    --neutral-2: light-dark(oklch(0.966 0.006 68), oklch(0.205 0.007 55));
+    --neutral-3: light-dark(oklch(0.942 0.008 68), oklch(0.248 0.008 55));
+    --neutral-4: light-dark(oklch(0.918 0.010 68), oklch(0.285 0.009 55));
+    --neutral-5: light-dark(oklch(0.892 0.011 68), oklch(0.320 0.010 55));
+    --neutral-6: light-dark(oklch(0.862 0.012 65), oklch(0.365 0.011 55));
+    --neutral-7: light-dark(oklch(0.822 0.012 65), oklch(0.425 0.011 55));
+    --neutral-8: light-dark(oklch(0.760 0.012 62), oklch(0.505 0.012 55));
+    --neutral-9: light-dark(oklch(0.595 0.014 60), oklch(0.605 0.014 55));
+    --neutral-10: light-dark(oklch(0.550 0.014 60), oklch(0.660 0.013 55));
+    --neutral-11: light-dark(oklch(0.455 0.013 58), oklch(0.805 0.009 62));
+    --neutral-12: light-dark(oklch(0.230 0.010 52), oklch(0.955 0.005 68));
+
+    --accent-1: light-dark(oklch(0.990 0.006 42), oklch(0.180 0.018 38));
+    --accent-2: light-dark(oklch(0.968 0.016 42), oklch(0.212 0.028 38));
+    --accent-3: light-dark(oklch(0.940 0.032 42), oklch(0.258 0.052 38));
+    --accent-4: light-dark(oklch(0.912 0.050 40), oklch(0.295 0.070 38));
+    --accent-5: light-dark(oklch(0.880 0.068 40), oklch(0.335 0.088 38));
+    --accent-6: light-dark(oklch(0.842 0.084 39), oklch(0.380 0.104 38));
+    --accent-7: light-dark(oklch(0.790 0.102 38), oklch(0.440 0.120 38));
+    --accent-8: light-dark(oklch(0.720 0.130 38), oklch(0.520 0.145 38));
+    --accent-9: light-dark(oklch(0.545 0.162 37), oklch(0.605 0.162 39));
+    --accent-10: light-dark(oklch(0.485 0.158 36), oklch(0.655 0.155 40));
+    --accent-11: light-dark(oklch(0.440 0.145 36), oklch(0.815 0.115 44));
+    --accent-12: light-dark(oklch(0.250 0.078 36), oklch(0.955 0.042 46));
+
+    --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-display: Georgia, 'Iowan Old Style', serif;
+    --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+
+    --radius-2xs: 6px;
+    --radius-xs: 10px;
+    --radius-sm: var(--r-control);
+    --radius-md: var(--r-tile);
+    --radius-lg: var(--r-card);
+    --radius-xl: var(--r-sheet);
+    --radius-full: var(--r-capsule);
+}

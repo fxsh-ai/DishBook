@@ -1,0 +1,23 @@
+/* Loading spinner rotation, used by Button (loading). References the keyframe `spin`
+ * from inline styles, so it must be defined here. Reduced motion swaps the rotation for a gentle opacity
+ * pulse so the "busy" signal survives without spinning. */
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @keyframes spin {
+    0%,
+    100% {
+      opacity: 0.35;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+}

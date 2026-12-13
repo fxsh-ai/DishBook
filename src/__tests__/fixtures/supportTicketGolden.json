@@ -1,0 +1,411 @@
+{
+  "cases": [
+    {
+      "name": "bug_with_email_and_context",
+      "input": {
+        "app": {
+          "id": "example",
+          "name": "Example"
+        },
+        "submission": {
+          "category": "bug",
+          "message": "Save button does nothing after editing step 2",
+          "email": "ada@example.com",
+          "context": {
+            "route": "/editor/2",
+            "appVersion": "1.4.0",
+            "locale": "en-US",
+            "timeZone": "America/New_York",
+            "viewport": "390x844"
+          }
+        },
+        "accountRef": "acct_9f2c",
+        "extra": [
+          [
+            "Plan",
+            "Pro"
+          ]
+        ],
+        "userAgent": "Mozilla/5.0 TestBrowser",
+        "submittedAt": "2026-11-12T18:30:00.123Z"
+      },
+      "expected": {
+        "email": {
+          "subject": "[example/bug] Save button does nothing after editing step 2",
+          "html": "<div style=\"font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:14px;line-height:1.55;color:#1f2328\">\n  <div style=\"background-color:#f6f8fa;border:1px solid #d0d7de;border-left:4px solid #cf222e;border-radius:8px;padding:12px 14px;margin:0 0 16px\">\n    <div style=\"margin:0 0 6px\">\n      <span style=\"display:inline-block;padding:2px 8px;border-radius:999px;background-color:#1f2328;color:#ffffff;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin:0 6px 2px 0\">Example</span>\n      <span style=\"display:inline-block;padding:2px 9px;border-radius:999px;background-color:#ffebe9;border:1px solid #ffcecb;color:#cf222e;font-size:11px;font-weight:700;letter-spacing:.02em;margin:0 0 2px 0\">Bug report</span>\n    </div>\n    <p style=\"margin:0;font-size:12px;color:#57606a\">Sent 2026-11-12T18:30:00.123Z</p>\n  </div>\n  <div style=\"padding:4px 2px 16px;margin:0 0 16px;border-bottom:1px solid #d0d7de\">\n    <p style=\"margin:0;font-size:14px;line-height:1.6;color:#1f2328;word-break:break-word\">Save button does nothing after editing step 2</p>\n  </div>\n  <table style=\"width:100%;border-collapse:collapse;border:1px solid #d0d7de;font-size:12px;color:#24292f\">\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">App</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">Example</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Assistance type</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">Bug report</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Reply to</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">ada@example.com</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Account</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">Signed in · acct_9f2c</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Plan</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">Pro</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Page</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">/editor/2</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">App version</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">1.4.0</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Device</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">Mozilla/5.0 TestBrowser</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Language</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">en-US</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Time zone</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">America/New_York</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Viewport</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">390x844</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Sent</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">2026-11-12T18:30:00.123Z</td></tr>\n  </table>\n</div>",
+          "text": "Save button does nothing after editing step 2",
+          "tags": [
+            {
+              "name": "app",
+              "value": "example"
+            },
+            {
+              "name": "type",
+              "value": "bug"
+            }
+          ],
+          "replyTo": "ada@example.com"
+        }
+      }
+    },
+    {
+      "name": "feature_signed_out_escaping_and_truncation",
+      "input": {
+        "app": {
+          "id": "example",
+          "name": "Example"
+        },
+        "submission": {
+          "category": "feature",
+          "message": "Please add <script>&\"' support so teams can drag and drop steps into any custom lists now!\nSecond line with <tag>\nThird line \"quoted\" & 'single'"
+        },
+        "submittedAt": "2026-11-12T19:45:10.000Z"
+      },
+      "expected": {
+        "email": {
+          "subject": "[example/feature] Please add <script>&\"' support so teams can drag and drop steps into a…",
+          "html": "<div style=\"font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:14px;line-height:1.55;color:#1f2328\">\n  <div style=\"background-color:#f6f8fa;border:1px solid #d0d7de;border-left:4px solid #8250df;border-radius:8px;padding:12px 14px;margin:0 0 16px\">\n    <div style=\"margin:0 0 6px\">\n      <span style=\"display:inline-block;padding:2px 8px;border-radius:999px;background-color:#1f2328;color:#ffffff;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin:0 6px 2px 0\">Example</span>\n      <span style=\"display:inline-block;padding:2px 9px;border-radius:999px;background-color:#fbefff;border:1px solid #e4ccff;color:#8250df;font-size:11px;font-weight:700;letter-spacing:.02em;margin:0 0 2px 0\">Feature idea</span>\n    </div>\n    <p style=\"margin:0;font-size:12px;color:#57606a\">Sent 2026-11-12T19:45:10.000Z</p>\n  </div>\n  <div style=\"padding:4px 2px 16px;margin:0 0 16px;border-bottom:1px solid #d0d7de\">\n    <p style=\"margin:0;font-size:14px;line-height:1.6;color:#1f2328;word-break:break-word\">Please add &lt;script&gt;&amp;&quot;&#39; support so teams can drag and drop steps into any custom lists now!<br>Second line with &lt;tag&gt;<br>Third line &quot;quoted&quot; &amp; &#39;single&#39;</p>\n  </div>\n  <table style=\"width:100%;border-collapse:collapse;border:1px solid #d0d7de;font-size:12px;color:#24292f\">\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">App</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">Example</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Assistance type</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">Feature idea</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Reply to</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">No email given</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Account</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">Signed out</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Sent</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">2026-11-12T19:45:10.000Z</td></tr>\n  </table>\n</div>",
+          "text": "Please add <script>&\"' support so teams can drag and drop steps into any custom lists now!\nSecond line with <tag>\nThird line \"quoted\" & 'single'",
+          "tags": [
+            {
+              "name": "app",
+              "value": "example"
+            },
+            {
+              "name": "type",
+              "value": "feature"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "surrogate_safe_subject_truncation",
+      "input": {
+        "app": {
+          "id": "example",
+          "name": "Example"
+        },
+        "submission": {
+          "category": "bug",
+          "message": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🚀 trailing words"
+        },
+        "submittedAt": "2026-11-12T20:00:00.000Z"
+      },
+      "expected": {
+        "email": {
+          "subject": "[example/bug] aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🚀…",
+          "html": "<div style=\"font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:14px;line-height:1.55;color:#1f2328\">\n  <div style=\"background-color:#f6f8fa;border:1px solid #d0d7de;border-left:4px solid #cf222e;border-radius:8px;padding:12px 14px;margin:0 0 16px\">\n    <div style=\"margin:0 0 6px\">\n      <span style=\"display:inline-block;padding:2px 8px;border-radius:999px;background-color:#1f2328;color:#ffffff;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin:0 6px 2px 0\">Example</span>\n      <span style=\"display:inline-block;padding:2px 9px;border-radius:999px;background-color:#ffebe9;border:1px solid #ffcecb;color:#cf222e;font-size:11px;font-weight:700;letter-spacing:.02em;margin:0 0 2px 0\">Bug report</span>\n    </div>\n    <p style=\"margin:0;font-size:12px;color:#57606a\">Sent 2026-11-12T20:00:00.000Z</p>\n  </div>\n  <div style=\"padding:4px 2px 16px;margin:0 0 16px;border-bottom:1px solid #d0d7de\">\n    <p style=\"margin:0;font-size:14px;line-height:1.6;color:#1f2328;word-break:break-word\">aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🚀 trailing words</p>\n  </div>\n  <table style=\"width:100%;border-collapse:collapse;border:1px solid #d0d7de;font-size:12px;color:#24292f\">\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">App</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">Example</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Assistance type</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">Bug report</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Reply to</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">No email given</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Account</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">Signed out</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Sent</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">2026-11-12T20:00:00.000Z</td></tr>\n  </table>\n</div>",
+          "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🚀 trailing words",
+          "tags": [
+            {
+              "name": "app",
+              "value": "example"
+            },
+            {
+              "name": "type",
+              "value": "bug"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "custom_assistance_auto_error_with_multiline_diagnostics",
+      "input": {
+        "app": {
+          "id": "example",
+          "name": "Example"
+        },
+        "assistanceType": "Auto error",
+        "sourceLabel": "Automatic error report",
+        "submission": {
+          "category": "bug",
+          "message": "Failed to save draft",
+          "email": "ada@example.com"
+        },
+        "accountRef": "acct_9f2c",
+        "extra": [
+          [
+            "Source",
+            "Automatic error report"
+          ],
+          [
+            "Plan",
+            "Pro"
+          ],
+          [
+            "Feature",
+            "Workspace"
+          ],
+          [
+            "Action",
+            "Save draft"
+          ],
+          [
+            "Diagnostics",
+            "TypeError: Cannot read properties of undefined\n    at saveDraft (app.ts:42:10)\n    at onClick <script>alert(1)</script>"
+          ]
+        ],
+        "userAgent": "Mozilla/5.0 TestBrowser",
+        "submittedAt": "2026-11-12T21:00:00.000Z",
+        "automatic": true
+      },
+      "expected": {
+        "email": {
+          "subject": "[example/bug-auto] Failed to save draft",
+          "html": "<div style=\"font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:14px;line-height:1.55;color:#1f2328\">\n  <div style=\"background-color:#f6f8fa;border:1px solid #d0d7de;border-left:4px solid #cf222e;border-radius:8px;padding:12px 14px;margin:0 0 16px\">\n    <div style=\"margin:0 0 6px\">\n      <span style=\"display:inline-block;padding:2px 8px;border-radius:999px;background-color:#1f2328;color:#ffffff;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin:0 6px 2px 0\">Example</span>\n      <span style=\"display:inline-block;padding:2px 9px;border-radius:999px;background-color:#ffebe9;border:1px solid #ffcecb;color:#cf222e;font-size:11px;font-weight:700;letter-spacing:.02em;margin:0 0 2px 0\">Auto error</span>\n    </div>\n    <p style=\"margin:0;font-size:12px;color:#57606a\">Automatic error report · 2026-11-12T21:00:00.000Z</p>\n  </div>\n  <div style=\"padding:4px 2px 16px;margin:0 0 16px;border-bottom:1px solid #d0d7de\">\n    <p style=\"margin:0;font-size:14px;line-height:1.6;color:#1f2328;word-break:break-word\">Failed to save draft</p>\n  </div>\n  <table style=\"width:100%;border-collapse:collapse;border:1px solid #d0d7de;font-size:12px;color:#24292f\">\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">App</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">Example</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Assistance type</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">Auto error</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Reply to</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">ada@example.com</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Account</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">Signed in · acct_9f2c</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Source</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">Automatic error report</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Plan</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">Pro</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Feature</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">Workspace</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Action</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">Save draft</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Diagnostics</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\"><pre style=\"margin:0;padding:8px 10px;background-color:#f6f8fa;border:1px solid #d0d7de;border-radius:6px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,'Liberation Mono',monospace;font-size:11.5px;line-height:1.45;color:#1f2328;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere\">TypeError: Cannot read properties of undefined\n    at saveDraft (app.ts:42:10)\n    at onClick &lt;script&gt;alert(1)&lt;/script&gt;</pre></td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Device</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">Mozilla/5.0 TestBrowser</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Sent</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">2026-11-12T21:00:00.000Z</td></tr>\n  </table>\n</div>",
+          "text": "Failed to save draft",
+          "tags": [
+            {
+              "name": "app",
+              "value": "example"
+            },
+            {
+              "name": "type",
+              "value": "bug-auto"
+            }
+          ],
+          "replyTo": "ada@example.com"
+        }
+      }
+    },
+    {
+      "name": "custom_source_label_only_with_technical_prompt",
+      "input": {
+        "app": {
+          "id": "example",
+          "name": "Example"
+        },
+        "sourceLabel": "Assistant gap",
+        "submission": {
+          "category": "feature",
+          "message": "Export table to CSV"
+        },
+        "accountRef": "acct_3a10",
+        "extra": [
+          [
+            "Category",
+            "export"
+          ],
+          [
+            "Reason",
+            "Export format is not yet supported"
+          ],
+          [
+            "User prompt",
+            "Can you export this table to <CSV> & JSON?"
+          ]
+        ],
+        "submittedAt": "2026-11-12T21:15:00.000Z"
+      },
+      "expected": {
+        "email": {
+          "subject": "[example/feature] Export table to CSV",
+          "html": "<div style=\"font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:14px;line-height:1.55;color:#1f2328\">\n  <div style=\"background-color:#f6f8fa;border:1px solid #d0d7de;border-left:4px solid #8250df;border-radius:8px;padding:12px 14px;margin:0 0 16px\">\n    <div style=\"margin:0 0 6px\">\n      <span style=\"display:inline-block;padding:2px 8px;border-radius:999px;background-color:#1f2328;color:#ffffff;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin:0 6px 2px 0\">Example</span>\n      <span style=\"display:inline-block;padding:2px 9px;border-radius:999px;background-color:#fbefff;border:1px solid #e4ccff;color:#8250df;font-size:11px;font-weight:700;letter-spacing:.02em;margin:0 0 2px 0\">Assistant gap</span>\n    </div>\n    <p style=\"margin:0;font-size:12px;color:#57606a\">Feature idea · 2026-11-12T21:15:00.000Z</p>\n  </div>\n  <div style=\"padding:4px 2px 16px;margin:0 0 16px;border-bottom:1px solid #d0d7de\">\n    <p style=\"margin:0;font-size:14px;line-height:1.6;color:#1f2328;word-break:break-word\">Export table to CSV</p>\n  </div>\n  <table style=\"width:100%;border-collapse:collapse;border:1px solid #d0d7de;font-size:12px;color:#24292f\">\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">App</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">Example</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Assistance type</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">Assistant gap</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Reply to</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">No email given</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Account</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">Signed in · acct_3a10</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Category</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">export</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Reason</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">Export format is not yet supported</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">User prompt</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\"><pre style=\"margin:0;padding:8px 10px;background-color:#f6f8fa;border:1px solid #d0d7de;border-radius:6px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,'Liberation Mono',monospace;font-size:11.5px;line-height:1.45;color:#1f2328;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere\">Can you export this table to &lt;CSV&gt; &amp; JSON?</pre></td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Sent</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">2026-11-12T21:15:00.000Z</td></tr>\n  </table>\n</div>",
+          "text": "Export table to CSV",
+          "tags": [
+            {
+              "name": "app",
+              "value": "example"
+            },
+            {
+              "name": "type",
+              "value": "feature"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "support_request_xss_in_labels",
+      "input": {
+        "app": {
+          "id": "example",
+          "name": "Example <Admin>"
+        },
+        "assistanceType": "Billing <help> & \"priority\"\nline2",
+        "sourceLabel": "Account\t<portal>",
+        "submission": {
+          "category": "support",
+          "message": "Need invoice copy for <2026>",
+          "email": "sam@example.com"
+        },
+        "submittedAt": "2026-11-12T21:30:00.000Z"
+      },
+      "expected": {
+        "email": {
+          "subject": "[example/support] Need invoice copy for <2026>",
+          "html": "<div style=\"font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:14px;line-height:1.55;color:#1f2328\">\n  <div style=\"background-color:#f6f8fa;border:1px solid #d0d7de;border-left:4px solid #0969da;border-radius:8px;padding:12px 14px;margin:0 0 16px\">\n    <div style=\"margin:0 0 6px\">\n      <span style=\"display:inline-block;padding:2px 8px;border-radius:999px;background-color:#1f2328;color:#ffffff;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin:0 6px 2px 0\">Example &lt;Admin&gt;</span>\n      <span style=\"display:inline-block;padding:2px 9px;border-radius:999px;background-color:#ddf4ff;border:1px solid #b6e3ff;color:#0969da;font-size:11px;font-weight:700;letter-spacing:.02em;margin:0 0 2px 0\">Billing &lt;help&gt; &amp; &quot;priority&quot; line2</span>\n    </div>\n    <p style=\"margin:0;font-size:12px;color:#57606a\">Account &lt;portal&gt; · 2026-11-12T21:30:00.000Z</p>\n  </div>\n  <div style=\"padding:4px 2px 16px;margin:0 0 16px;border-bottom:1px solid #d0d7de\">\n    <p style=\"margin:0;font-size:14px;line-height:1.6;color:#1f2328;word-break:break-word\">Need invoice copy for &lt;2026&gt;</p>\n  </div>\n  <table style=\"width:100%;border-collapse:collapse;border:1px solid #d0d7de;font-size:12px;color:#24292f\">\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">App</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">Example &lt;Admin&gt;</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Assistance type</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">Billing &lt;help&gt; &amp; &quot;priority&quot; line2</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Reply to</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">sam@example.com</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Account</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">Signed out</td></tr>\n    <tr><td style=\"padding:7px 12px;border:1px solid #d0d7de;background-color:#f6f8fa;font-weight:600;color:#57606a;white-space:nowrap;vertical-align:top;width:130px\">Sent</td><td style=\"padding:7px 12px;border:1px solid #d0d7de;vertical-align:top;word-break:break-word\">2026-11-12T21:30:00.000Z</td></tr>\n  </table>\n</div>",
+          "text": "Need invoice copy for <2026>",
+          "tags": [
+            {
+              "name": "app",
+              "value": "example"
+            },
+            {
+              "name": "type",
+              "value": "support"
+            }
+          ],
+          "replyTo": "sam@example.com"
+        }
+      }
+    }
+  ],
+  "validationCases": [
+    {
+      "name": "emoji_within_codepoint_limit",
+      "input": {
+        "category": "bug",
+        "message": "🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀"
+      },
+      "expected": {
+        "ok": true,
+        "value": {
+          "category": "bug",
+          "message": "🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀"
+        }
+      }
+    },
+    {
+      "name": "emoji_over_codepoint_limit",
+      "input": {
+        "category": "bug",
+        "message": "🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀"
+      },
+      "expected": {
+        "ok": false,
+        "error": "Keep it under 4000 characters"
+      }
+    },
+    {
+      "name": "bom_and_invisible_bidi_chars",
+      "input": {
+        "category": "support",
+        "message": "﻿​Hello‌ ‍‎‏world‪‫‬‭‮!⁦⁧⁨⁩﻿",
+        "email": "﻿​ada@example.com‮﻿",
+        "context": {
+          "route": "/‮settings﻿"
+        }
+      },
+      "expected": {
+        "ok": true,
+        "value": {
+          "category": "support",
+          "message": "Hello world!",
+          "email": "ada@example.com",
+          "context": {
+            "route": "/settings"
+          }
+        }
+      }
+    },
+    {
+      "name": "control_chars_strip_except_newline_tab",
+      "input": {
+        "category": "bug",
+        "message": "\u0000\u0007Line1\r\n\tLine2\b\u000b\f\u001b\u001f"
+      },
+      "expected": {
+        "ok": true,
+        "value": {
+          "category": "bug",
+          "message": "Line1\n\tLine2"
+        }
+      }
+    },
+    {
+      "name": "explicit_whitespace_nel_nbsp_trimmed",
+      "input": {
+        "category": "support",
+        "message": " 　Need help　 ",
+        "email": " ada@example.com "
+      },
+      "expected": {
+        "ok": true,
+        "value": {
+          "category": "support",
+          "message": "Need help",
+          "email": "ada@example.com"
+        }
+      }
+    },
+    {
+      "name": "whitespace_only_email_support_rejected",
+      "input": {
+        "category": "support",
+        "message": "Help me sign in",
+        "email": "  \t   "
+      },
+      "expected": {
+        "ok": false,
+        "error": "Add your email so we can reply"
+      }
+    },
+    {
+      "name": "whitespace_only_email_bug_omitted",
+      "input": {
+        "category": "bug",
+        "message": "Button broken",
+        "email": "  \t   "
+      },
+      "expected": {
+        "ok": true,
+        "value": {
+          "category": "bug",
+          "message": "Button broken"
+        }
+      }
+    },
+    {
+      "name": "null_email_bug_omitted",
+      "input": {
+        "category": "bug",
+        "message": "Button broken",
+        "email": null
+      },
+      "expected": {
+        "ok": true,
+        "value": {
+          "category": "bug",
+          "message": "Button broken"
+        }
+      }
+    },
+    {
+      "name": "null_email_support_rejected",
+      "input": {
+        "category": "support",
+        "message": "Help me sign in",
+        "email": null
+      },
+      "expected": {
+        "ok": false,
+        "error": "Add your email so we can reply"
+      }
+    },
+    {
+      "name": "surrogate_safe_context_truncation",
+      "input": {
+        "category": "bug",
+        "message": "Context truncation check",
+        "context": {
+          "route": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr🚀tail",
+          "appVersion": "🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀"
+        }
+      },
+      "expected": {
+        "ok": true,
+        "value": {
+          "category": "bug",
+          "message": "Context truncation check",
+          "context": {
+            "route": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr🚀",
+            "appVersion": "🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀"
+          }
+        }
+      }
+    }
+  ]
+}

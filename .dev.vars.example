@@ -1,0 +1,8 @@
+# Required: shared family passcode to unlock the app (set via Cloudflare Pages Secrets in production)
+FAMILY_PASSCODE=replace-with-family-passcode
+
+# Optional: set to your production Pages URL, e.g. https://your-name.pages.dev
+APP_ORIGIN=
+
+# Optional: if set, nearby restaurant lookup uses Google Places API instead of OpenStreetMap
+GOOGLE_PLACES_API_KEY=

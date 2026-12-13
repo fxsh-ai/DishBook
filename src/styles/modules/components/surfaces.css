@@ -1,0 +1,277 @@
+/* Surfaces: grouped lists, step dots, expandable card, card carousel, device frame, section header. Semantic roles only. */
+
+.section-header {
+    margin: 0 0 var(--space-2);
+    padding-inline: var(--space-4);
+    color: var(--color-fg-muted);
+    font: var(--font-weight-semibold) var(--text-xs) / var(--leading-snug) var(--font-sans);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+/* ── Inset-grouped list rows (base grammar in controls.css) ── */
+/* Semantic leading icon tile tones for grouped rows. */
+.list-row--tile-accent { --list-chip-bg: var(--color-accent); --list-chip-fg: var(--color-accent-fg); }
+.list-row--tile-success { --list-chip-bg: var(--color-success); --list-chip-fg: var(--color-success-fg); }
+.list-row--tile-warning { --list-chip-bg: var(--color-warning); --list-chip-fg: var(--color-warning-fg); }
+.list-row--tile-danger { --list-chip-bg: var(--color-danger); --list-chip-fg: var(--color-danger-fg); }
+.list-row--tile-neutral { --list-chip-bg: var(--color-fg-muted); --list-chip-fg: var(--color-surface); }
+
+@media (hover: hover) and (pointer: fine) {
+    button.list-row:not(:disabled):hover {
+        background: var(--color-fill);
+    }
+}
+
+/* Shared inset-grouped shell for swipe rows, feeds and custom grouped rows: clip corners cleanly on transformed rows. */
+.inset-list-group {
+    position: relative;
+    isolation: isolate;
+    border-radius: var(--r-card);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-sm);
+    overflow: clip;
+}
+
+.inset-list-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-block-size: 52px;
+    padding: var(--space-3) var(--space-4);
+    color: var(--color-fg);
+}
+
+.inset-list-row + .inset-list-row::before {
+    content: '';
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: var(--space-4);
+    inset-inline-end: 0;
+    block-size: 1px;
+    background: var(--color-separator);
+    pointer-events: none;
+}
+
+.inset-list-row--inset + .inset-list-row--inset::before {
+    inset-inline-start: calc(var(--space-4) + 36px + var(--space-3));
+}
+
+/* ── Expandable card ───────────────────────────────────────── */
+.expandable-card-slot {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.expandable-card-slot:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 3px; border-radius: var(--r-card); }
+
+.expandable-card {
+    display: block;
+    overflow: hidden;
+    background: var(--color-surface-raised);
+    border: 0;
+    box-shadow: var(--shadow-md);
+}
+
+.expandable-card-hero { display: block; }
+
+@media (hover: hover) and (pointer: fine) {
+    .expandable-card-slot:hover .expandable-card { box-shadow: var(--shadow-lg); }
+}
+
+.expandable-detail-layer {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal);
+    display: grid;
+    place-items: start center;
+}
+
+.expandable-detail-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal);
+    background: var(--color-overlay);
+}
+
+/* The viewport is the dialog's outside area: presses on it close the dialog, so it must not swallow them. */
+.expandable-detail-layer { pointer-events: none; }
+.expandable-detail-layer > .expandable-detail { pointer-events: auto; }
+
+.expandable-detail {
+    position: relative;
+    width: 100%;
+    height: 100dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--color-surface-raised);
+    box-shadow: var(--shadow-overlay);
+}
+
+.expandable-detail-body {
+    padding: var(--space-6) var(--space-5) calc(var(--space-12) + var(--safe-bottom, 0px));
+    max-width: var(--measure);
+    color: var(--color-fg);
+}
+
+.expandable-detail-close {
+    position: absolute;
+    top: calc(var(--space-2) + var(--safe-top, 0px));
+    inset-inline-end: var(--space-2);
+}
+
+@media (min-width: 48rem) {
+    .expandable-detail-layer { padding-block: 5vh; }
+    .expandable-detail {
+        width: min(42rem, 100% - var(--space-8));
+        height: auto;
+        max-height: 90vh;
+    }
+    .expandable-detail-body { padding-inline: var(--space-8); }
+}
+
+/* ── Card carousel ─────────────────────────────────────────── */
+/* Contained by default: the track clips at the carousel's own box and cards start at its content edge.
+ * For an edge-to-edge row on a phone, set --carousel-gutter to the page gutter and bleed the carousel
+ * out by the same amount with negative inline margins. */
+.card-carousel {
+    --carousel-gap: var(--space-3);
+    --carousel-gutter: 0px;
+    --carousel-shadow-x: var(--space-2);
+    --carousel-shadow-top: var(--space-2);
+    --carousel-shadow-bottom: var(--space-6);
+    min-inline-size: 0;
+    position: relative;
+    display: grid;
+    gap: var(--space-3);
+}
+
+.card-carousel-track {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: min(78%, 18rem);
+    gap: var(--carousel-gap);
+    margin: calc(var(--carousel-shadow-top) * -1) calc(var(--carousel-shadow-x) * -1) calc(var(--carousel-shadow-bottom) * -1);
+    padding: var(--carousel-shadow-top) calc(var(--carousel-gutter) + var(--carousel-shadow-x)) var(--carousel-shadow-bottom);
+    list-style: none;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: calc(var(--carousel-gutter) + var(--carousel-shadow-x));
+    scrollbar-width: none;
+}
+
+.card-carousel-track::-webkit-scrollbar { display: none; }
+.card-carousel-track[data-fade-end]:not([data-fade-start]) {
+    -webkit-mask-image: linear-gradient(to right, var(--color-fg), var(--color-fg) calc(100% - var(--space-16)), transparent 98%);
+    mask-image: linear-gradient(to right, var(--color-fg), var(--color-fg) calc(100% - var(--space-16)), transparent 98%);
+}
+.card-carousel-track[data-fade-start]:not([data-fade-end]) {
+    -webkit-mask-image: linear-gradient(to right, transparent 2%, var(--color-fg) var(--space-16), var(--color-fg));
+    mask-image: linear-gradient(to right, transparent 2%, var(--color-fg) var(--space-16), var(--color-fg));
+}
+.card-carousel-track[data-fade-start][data-fade-end] {
+    -webkit-mask-image: linear-gradient(to right, transparent 2%, var(--color-fg) var(--space-16), var(--color-fg) calc(100% - var(--space-16)), transparent 98%);
+    mask-image: linear-gradient(to right, transparent 2%, var(--color-fg) var(--space-16), var(--color-fg) calc(100% - var(--space-16)), transparent 98%);
+}
+.card-carousel-item { scroll-snap-align: start; min-width: 0; }
+
+/* Header row: heading at the start, paging buttons at the strip's trailing edge (pointer devices only). */
+.card-carousel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-block-size: 44px;
+    padding-inline: var(--carousel-gutter);
+}
+.card-carousel-heading { margin: 0; font-size: var(--text-base); font-weight: var(--font-weight-semibold); }
+.card-carousel-controls { display: none; }
+
+@media (hover: hover) and (pointer: fine) {
+    .card-carousel-controls { display: flex; gap: var(--space-2); margin-inline-start: auto; }
+}
+@media not ((hover: hover) and (pointer: fine)) {
+    .card-carousel-head:not([data-heading]) { display: none; }
+}
+
+.card-carousel-btn {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+}
+
+/* At the first slide Previous stays readable as "nothing back there" instead of fading to almost nothing.
+ * Button paints its disabled ink inline, hence !important on color. */
+.card-carousel .card-carousel-btn:disabled {
+    opacity: 1;
+    color: var(--color-fg-muted) !important;
+    box-shadow: inset 0 0 0 1px var(--color-border);
+}
+
+/* ── Device frame ──────────────────────────────────────────── */
+.device-frame {
+    /* The device is a physical object: it stays dark titanium in both themes. */
+    --device-body: oklch(0.24 0.004 255);
+    --device-edge: oklch(0.42 0.006 255);
+    --device-width: 300px;
+    --device-bezel: calc(var(--device-width) * 0.035);
+    position: relative;
+    width: var(--device-width);
+    max-width: 100%;
+    margin: 0 auto;
+    aspect-ratio: 390 / 844;
+    padding: var(--device-bezel);
+    border-radius: var(--r-sheet);
+    background: var(--device-body);
+    box-shadow:
+        0 0 0 1px light-dark(transparent, color-mix(in oklch, var(--color-fg) 22%, transparent)),
+        inset 0 1px 0 light-dark(transparent, color-mix(in oklch, var(--color-fg) 26%, transparent)),
+        inset 0 0 0 1.5px var(--device-edge),
+        inset 0 0 0 calc(var(--device-bezel) * 0.45) oklch(0.12 0 0),
+        var(--shadow-lg);
+}
+
+.device-frame-screen {
+    position: relative;
+    height: 100%;
+    overflow: hidden;
+    border-radius: calc(var(--r-sheet) - var(--device-bezel));
+    background: var(--color-bg);
+    color: var(--color-fg);
+    isolation: isolate;
+}
+
+.device-frame-island {
+    position: absolute;
+    top: 2.2%;
+    left: 50%;
+    z-index: 10;
+    width: 31%;
+    height: 4.2%;
+    border-radius: var(--r-capsule);
+    background: oklch(0 0 0);
+    transform: translateX(-50%);
+}
+
+.device-frame-key {
+    position: absolute;
+    width: 3px;
+    background: var(--device-edge);
+}
+
+.device-frame-key--action { left: -2px; top: 17%; height: 4%; }
+.device-frame-key--up { left: -2px; top: 25%; height: 7.5%; }
+.device-frame-key--down { left: -2px; top: 34.5%; height: 7.5%; }
+.device-frame-key--side { right: -2px; top: 27%; height: 11%; }

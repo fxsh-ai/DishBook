@@ -1,0 +1,191 @@
+/* ── Neurex Sub-Module: base/theme.css ── */
+
+:root {
+    --app-bg: var(--color-bg);
+    --brand-accent: var(--color-accent);
+
+    --text-primary: var(--color-fg);
+    --text-secondary: var(--color-fg-muted);
+
+    /* ── Universal Glass & Squircle Design System Tokens (UI-GLASS-2) ── */
+    /* Glass card fill, hover and lift read the semantic glass roles so they work in both themes. */
+    --universal-glass-bg: var(--glass-fill);
+    --universal-glass-blur: var(--glass-blur);
+    --universal-glass-blur-mobile: var(--glass-blur-mobile);
+    --universal-glass-border: 1px solid var(--glass-edge);
+    --glass-border: var(--universal-glass-border);
+    /* Edge of quiet controls (secondary, ghost); the fidelity audit holds every control to it. */
+    --control-border: var(--universal-glass-border);
+    --universal-glass-border-color: var(--glass-edge);
+    --universal-glass-bg-hover: var(--glass-fill-hover);
+    --universal-glass-inset-shadow: inset 0 1px 0 var(--glass-highlight);
+    --universal-glass-rim: linear-gradient(180deg, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.14) 38%, rgba(255, 255, 255, 0.03) 100%);
+    --universal-glass-sheet-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.02) 55%, rgba(0, 0, 0, 0.08) 100%), color-mix(in srgb, var(--ui-surface) 66%, transparent);
+    --universal-glass-sheet-shadow: var(--universal-glass-inset-shadow), 0 24px 64px rgba(var(--shade-rgb, 0, 0, 0), calc(0.58 * var(--shade-k, 1)));
+
+    /* Radius scale: every rounded surface goes through the squircle primitive with one of these */
+    /* Three radii plus capsule, nested concentrically (inner = outer - padding): a 28 card or sheet with 14 padding
+       holds 14 controls; a 20 popup or toast with 4 padding holds 16 rows (calc(var(--r-tile) - var(--space-1))).
+       --r-sheet (32) wraps a 28 card with 4 of inset. */
+    --r-control: 14px;
+    --r-card: 28px;
+    --r-tile: 20px;
+    --r-sheet: 32px;
+    --universal-glass-radius: var(--r-card);
+    --universal-corner-smoothing: 100%;
+    --universal-glass-shadow: var(--universal-glass-inset-shadow), var(--shadow-md-drop);
+
+    /* Squircle Scales (G2 Continuous Curvature) */
+    --squircle-radius-sm: var(--r-control);
+    --squircle-radius-md: var(--r-control);
+    --squircle-radius-lg: var(--r-card);
+    --squircle-radius-xl: var(--r-sheet);
+
+    /* ── Safe areas (overridable to simulate a notch) ── */
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+
+    /* ── Floating Navigation Clearance Tokens ── */
+    --bottom-nav-height: 52px;
+    --bottom-nav-bottom: calc(var(--safe-bottom) + 6px);
+    --bottom-nav-clearance: calc(var(--bottom-nav-height) + var(--bottom-nav-bottom) + 12px);
+
+    /* ── Page top offset: clears the notch in an installed app ── */
+    --page-top-offset: max(3.6rem, calc(var(--safe-top) + 1.65rem));
+
+    /* ── Study tools grid density (tightens on short viewports) ── */
+    --tool-card-min-height: 70px;
+    --tool-card-pad-y: 0.75rem;
+    --tool-grid-gap: 0.75rem;
+    --tool-section-header-display: flex;
+    --tool-card-desc-display: -webkit-box;
+    --existing-divider-label-display: inline;
+    --wizard-field-height: 42px;
+    --wizard-hint-display: inline;
+    --wizard-gap: 0.75rem;
+    --wizard-card-pad-y: 1.25rem;
+    --wizard-header-gap: 1rem;
+    --existing-divider-display: flex;
+}
+
+@media (max-width: 480px) and (not (display-mode: standalone)) {
+    /* Mobile browser: its own toolbar sits above the page, so only the notch is cleared */
+    :root:not([data-standalone="true"]) {
+        --page-top-offset: max(1.75rem, calc(var(--safe-top) + 0.5rem));
+    }
+}
+
+@media (max-height: 760px) {
+    :root {
+        --tool-card-min-height: 56px;
+        --tool-card-pad-y: 0.55rem;
+        --tool-grid-gap: 0.5rem;
+    }
+}
+
+@media (max-height: 700px) {
+    :root {
+        --wizard-field-height: 38px;
+        --wizard-gap: 0.55rem;
+        --wizard-card-pad-y: 1rem;
+        --wizard-header-gap: 0.7rem;
+        --existing-divider-label-display: none;
+        --tool-section-header-display: none;
+    }
+}
+
+@media (max-height: 560px) {
+    :root {
+        --existing-divider-display: none;
+    }
+}
+
+@media (max-height: 640px) {
+    :root {
+        --wizard-field-height: 34px;
+        --wizard-hint-display: none;
+        --wizard-gap: 0.4rem;
+        --wizard-card-pad-y: 0.8rem;
+        --wizard-header-gap: 0.5rem;
+        --tool-card-min-height: 48px;
+        --tool-card-pad-y: 0.4rem;
+        --tool-grid-gap: 0.4rem;
+        --tool-card-desc-display: none;
+    }
+}
+
+.floating-btn {
+    position: fixed;
+    top: max(1rem, var(--safe-top));
+    z-index: 1000;
+    background: rgba(41, 39, 37, 0.85);
+    -webkit-backdrop-filter: var(--universal-glass-blur);
+    backdrop-filter: var(--universal-glass-blur);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    padding: 0.6rem 0.9rem;
+    border-radius: var(--r-control);
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    cursor: pointer;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    -webkit-tap-highlight-color: transparent;
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active {
+    -webkit-box-shadow: 0 0 0 100px rgba(41, 39, 37, 0.95) inset !important;
+    -webkit-text-fill-color: #ffffff !important;
+    border-color: rgba(255, 255, 255, 0.16) !important;
+    transition: background-color 5000s ease-in-out 0s;
+}
+
+.word-count-chip {
+    display: inline-flex;
+    align-self: center;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--brand-accent);
+    background: color-mix(in oklch, var(--color-accent) 10%, transparent);
+    -webkit-backdrop-filter: var(--universal-glass-blur);
+    backdrop-filter: var(--universal-glass-blur);
+    padding: 6px 14px;
+    border-radius: var(--r-control);
+    border: 1px solid color-mix(in oklch, var(--color-accent) 20%, transparent);
+    transition: color 0.3s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.3s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.pink-dot {
+    position: relative !important;
+    color: #fff !important;
+    -webkit-text-fill-color: #fff !important;
+    background: none !important;
+    display: inline-block !important;
+    vertical-align: baseline !important;
+    line-height: inherit !important;
+}
+
+.dotless-i {
+    position: relative !important;
+    display: inline-block !important;
+}
+
+.stem-i {
+    display: inline-block !important;
+    clip-path: inset(28% 0 0 0) !important;
+    -webkit-clip-path: inset(28% 0 0 0) !important;
+    color: #fff !important;
+    -webkit-text-fill-color: #fff !important;
+    background: none !important;
+    line-height: inherit !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    font-weight: inherit !important;
+    filter: none !important;
+}

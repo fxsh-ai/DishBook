@@ -1,0 +1,250 @@
+/* Motion feedback pieces: counter, live activity, blur crossfade, thinking pill, streaming text,
+ * status mark, tracker bar, animated list, progressive blur edge. Transform/opacity/filter only;
+ * effects (opacity, color, blur) never bounce. */
+
+/* ── AnimatedNumber ───────────────────────────────────────────────────── */
+.kit-number { display: inline-flex; font-variant-numeric: tabular-nums; }
+.kit-number__digits { display: inline-flex; direction: ltr; }
+.kit-number__column {
+    display: inline-block;
+    block-size: 1lh;
+    overflow: hidden;
+    mask-image: linear-gradient(transparent, #000 15%, #000 85%, transparent);
+}
+.kit-number__strip {
+    display: flex;
+    flex-direction: column;
+    transition: transform var(--kit-duration-bounce) var(--kit-ease-bounce);
+}
+.kit-number__strip > span { block-size: 1lh; text-align: center; }
+
+/* ── LiveActivity ─────────────────────────────────────────────────────── */
+.kit-island {
+    --kit-island-bg: light-dark(var(--color-fg), var(--color-bg));
+    --kit-island-fg: light-dark(var(--color-bg), var(--color-fg));
+    display: flex;
+    flex-direction: column;
+    inline-size: fit-content;
+    min-inline-size: 11rem;
+    max-inline-size: 100%;
+    margin-inline: auto;
+    overflow: hidden;
+    background: var(--kit-island-bg);
+    color: var(--kit-island-fg);
+    /* Dark mode: explicit 1px outer rim + bright top edge so the dark pill never melts into page or recessed wells. */
+    box-shadow:
+        var(--shadow-lg),
+        inset 0 1px 0 light-dark(transparent, color-mix(in oklch, var(--color-fg) 26%, transparent)),
+        0 0 0 1px light-dark(transparent, var(--color-border-strong));
+}
+.kit-island[data-expanded] { inline-size: min(100%, 22rem); }
+.kit-island__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-6);
+    min-block-size: 44px;
+    padding: var(--space-1) var(--space-3) var(--space-1) var(--space-2);
+    border: 0;
+    border-radius: var(--r-capsule);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+.kit-island__row:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: -2px; }
+.kit-island__leading,
+.kit-island__trailing { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); font-weight: var(--font-weight-semibold); }
+.kit-island__body { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-2) var(--space-4) var(--space-4); }
+.kit-island__timer { font-variant-numeric: tabular-nums; }
+.kit-island__progress {
+    block-size: 6px;
+    border-radius: var(--r-capsule);
+    background: color-mix(in oklch, currentColor 20%, transparent);
+    overflow: hidden;
+}
+.kit-island__progress-fill {
+    display: block;
+    block-size: 100%;
+    background: var(--color-accent);
+    transform-origin: left center;
+}
+.kit-island__ring { rotate: -90deg; }
+.kit-island__ring circle { fill: none; stroke-width: 3; }
+.kit-island__ring-track { stroke: color-mix(in oklch, currentColor 22%, transparent); }
+.kit-island__ring-fill {
+    stroke: var(--color-accent);
+    stroke-linecap: round;
+    transition: stroke-dashoffset var(--duration-slower) var(--ease-out);
+}
+
+/* ── BlurCrossfade ────────────────────────────────────────────────────── */
+.kit-blur-crossfade { overflow: hidden; }
+.kit-blur-crossfade__inner { position: relative; }
+
+/* ── ThinkingPill ─────────────────────────────────────────────────────── */
+.kit-thinking {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--r-capsule);
+    background: var(--color-fill);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+}
+.kit-thinking__dot {
+    inline-size: var(--space-2);
+    block-size: var(--space-2);
+    border-radius: var(--r-capsule);
+    /* Dark uses the lighter accent text tone: the base accent sinks into the dark fill at low pulse opacity. */
+    background: light-dark(var(--color-accent), var(--color-accent-text));
+    animation: kit-thinking-pulse 1.4s var(--ease-out) infinite;
+}
+.kit-thinking__label {
+    color: transparent;
+    /* Base ink is fg-muted, not fg-subtle: the label must pass contrast between sweeps on the dark fill. */
+    background: linear-gradient(90deg, var(--color-fg-muted) 0%, var(--color-fg-muted) 40%, var(--color-fg) 50%, var(--color-fg-muted) 60%, var(--color-fg-muted) 100%);
+    background-size: 250% 100%;
+    background-clip: text;
+    -webkit-background-clip: text;
+    animation: kit-shimmer 2s linear infinite;
+}
+@keyframes kit-shimmer {
+    from { background-position: 100% 0; }
+    to { background-position: 0 0; }
+}
+@keyframes kit-thinking-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+}
+
+/* ── StreamingText ────────────────────────────────────────────────────── */
+.kit-stream { margin: 0; text-wrap: pretty; max-inline-size: var(--measure, 65ch); }
+.kit-stream__word { display: inline-block; animation: kit-word-in var(--duration-slower) var(--ease-out) both; }
+@keyframes kit-word-in {
+    from { opacity: 0; filter: blur(4px); }
+    to { opacity: 1; filter: blur(0); }
+}
+
+/* ── StatusMark ───────────────────────────────────────────────────────── */
+.kit-status { display: inline-flex; color: var(--color-fg-subtle); }
+.kit-status[data-state='loading'] { color: var(--color-accent); }
+.kit-status[data-state='success'] { color: var(--color-success); }
+.kit-status[data-state='error'] { color: var(--color-danger); }
+.kit-status__svg { overflow: visible; }
+.kit-status__svg circle,
+.kit-status__svg path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.kit-status__track { opacity: 0.25; }
+.kit-status[data-state='idle'] .kit-status__track { stroke: var(--color-border-strong); opacity: 1; stroke-dasharray: 2.6 3.6; }
+.kit-status__ring {
+    transform-origin: center;
+    rotate: -90deg;
+    stroke-dashoffset: 62.83;
+    transition: stroke-dashoffset var(--duration-slower) var(--ease-out), color var(--duration-base) var(--ease-out);
+}
+.kit-status[data-state='loading'] .kit-status__ring { stroke-dashoffset: 47; animation: kit-status-spin 0.9s linear infinite; }
+.kit-status[data-state='success'] .kit-status__ring,
+.kit-status[data-state='error'] .kit-status__ring { stroke-dashoffset: 0; }
+.kit-status__check,
+.kit-status__cross { stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset var(--duration-slow) var(--ease-out); }
+.kit-status[data-state='success'] .kit-status__check,
+.kit-status[data-state='error'] .kit-status__cross { stroke-dashoffset: 0; transition-delay: 250ms; }
+@keyframes kit-status-spin {
+    from { rotate: -90deg; }
+    to { rotate: 270deg; }
+}
+
+/* ── TrackerBar ───────────────────────────────────────────────────────── */
+.kit-tracker { margin: 0; padding-inline-end: var(--space-1); display: flex; flex-direction: column; gap: var(--space-2); min-inline-size: 0; }
+.kit-tracker__caption { display: flex; justify-content: space-between; gap: var(--space-3); font-size: var(--text-sm); }
+.kit-tracker__label { font-weight: var(--font-weight-medium); }
+.kit-tracker__readout { color: var(--color-fg-muted); font-variant-numeric: tabular-nums; text-align: end; }
+.kit-tracker__row {
+    display: flex;
+    gap: var(--space-1);
+    block-size: var(--space-8);
+    padding: 2px;
+    border-radius: var(--r-control);
+    touch-action: pan-y;
+}
+.kit-tracker__row:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+/* Every day is the same height: height carries no value here, so status reads from fill alone.
+ * Done is solid accent, partial is the same accent at lower strength, missed is a calm neutral fill
+ * (a gap, not an error), and empty or future days are an outline so they stay visible on any surface.
+ * The legend swatches share these rules. */
+.kit-tracker__day,
+.kit-tracker__swatch {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    border-radius: var(--r-capsule);
+    background: transparent;
+    /* Light needs a firmer outline: a 22% hairline vanished on the pale page. */
+    box-shadow: inset 0 0 0 1px light-dark(color-mix(in oklch, var(--color-fg) 38%, transparent), color-mix(in oklch, var(--color-fg) 28%, transparent));
+    transition: transform var(--duration-base) var(--ease-out), opacity var(--duration-base) var(--ease-out);
+}
+:is(.kit-tracker__day, .kit-tracker__swatch)[data-status='done'] { background: var(--color-accent); box-shadow: none; }
+:is(.kit-tracker__day, .kit-tracker__swatch)[data-status='partial'] {
+    /* Half-strength accent. On dark it lifts toward fg instead of sinking toward the page, which reads as navy. */
+    background: light-dark(color-mix(in oklch, var(--color-accent) 40%, transparent), color-mix(in oklch, var(--color-accent) 55%, var(--color-fg)));
+    box-shadow: none;
+}
+:is(.kit-tracker__day, .kit-tracker__swatch)[data-status='missed'] {
+    /* Dark needs a stronger neutral or a filled missed day reads like the outlined no-data day. */
+    background: light-dark(color-mix(in oklch, var(--color-fg) 14%, transparent), color-mix(in oklch, var(--color-fg) 34%, transparent));
+    box-shadow: none;
+}
+.kit-tracker__row:has([data-active]) .kit-tracker__day:not([data-active]) { opacity: 0.45; }
+.kit-tracker__day[data-active] { transform: scaleY(1.18); transition-timing-function: var(--kit-ease-bounce); }
+.kit-tracker__legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--text-xs);
+    color: var(--color-fg-muted);
+}
+.kit-tracker__key { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+.kit-tracker__swatch { flex: none; inline-size: var(--space-2); block-size: var(--space-3); }
+
+/* ── AnimatedList ─────────────────────────────────────────────────────── */
+.kit-animated-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.kit-animated-list__item { min-inline-size: 0; }
+
+/* ── ProgressiveBlurEdge ──────────────────────────────────────────────── */
+.kit-blur-edge {
+    position: absolute;
+    inset-inline: 0;
+    block-size: var(--kit-blur-edge-size, var(--space-16));
+    pointer-events: none;
+    z-index: var(--z-raised);
+}
+.kit-blur-edge--top { inset-block-start: 0; --kit-blur-dir: to top; }
+.kit-blur-edge--bottom { inset-block-end: 0; --kit-blur-dir: to bottom; }
+.kit-blur-edge__layer { position: absolute; inset: 0; }
+.kit-blur-edge__layer[data-layer='0'] { backdrop-filter: blur(1px); mask-image: linear-gradient(var(--kit-blur-dir), transparent 0%, #000 25%, #000 50%, transparent 75%); }
+.kit-blur-edge__layer[data-layer='1'] { backdrop-filter: blur(2px); mask-image: linear-gradient(var(--kit-blur-dir), transparent 25%, #000 50%, #000 75%, transparent 100%); }
+.kit-blur-edge__layer[data-layer='2'] { backdrop-filter: blur(4px); mask-image: linear-gradient(var(--kit-blur-dir), transparent 50%, #000 75%, #000 100%); }
+.kit-blur-edge__layer[data-layer='3'] { backdrop-filter: blur(8px); mask-image: linear-gradient(var(--kit-blur-dir), transparent 75%, #000 100%); }
+
+@media (prefers-reduced-motion: reduce) {
+    .kit-number__strip { transition: none; }
+    .kit-thinking__label { animation-play-state: paused; }
+    .kit-thinking__dot { animation-play-state: paused; }
+    .kit-stream__word { animation-name: kit-word-fade; }
+    .kit-status[data-state='loading'] .kit-status__ring { animation-play-state: paused; }
+    .kit-status__check,
+    .kit-status__cross { transition: opacity var(--duration-base) var(--ease-out); stroke-dashoffset: 0; opacity: 0; }
+    .kit-status[data-state='success'] .kit-status__check,
+    .kit-status[data-state='error'] .kit-status__cross { opacity: 1; }
+    .kit-tracker__day { transition: opacity var(--duration-base) var(--ease-out); }
+    .kit-tracker__day[data-active] { transform: none; }
+}
+@keyframes kit-word-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}

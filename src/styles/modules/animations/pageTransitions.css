@@ -1,0 +1,152 @@
+/* ── Page Route Transitions & Stagger Utilities ── */
+
+:root {
+    --transition-ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+    --transition-ease-overlay-enter: cubic-bezier(0, 0, 0.2, 1);
+    --transition-ease-overlay-exit: cubic-bezier(0.4, 0, 1, 1);
+    /* Sequential page switch (UI-ENTER-4): leaving page fades opacity 1 -> 0 over 120ms (80ms Lite/reduced)
+     * with zero lift/scale; incoming page stays hidden until exit reaches 0, then runs UI-ENTER-3 entrance. */
+    --page-transition-ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+    --page-transition-ease-exit: var(--transition-ease-overlay-exit);
+    --page-switch-exit-duration: 120ms;
+    --page-switch-enter-delay: 0ms;
+    --page-switch-enter-duration: 360ms;
+    --page-switch-rise: 10px;
+    --page-switch-lift: 0px;
+    --page-fade-in-duration: 360ms;
+    --page-fade-in-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --page-fade-out-ease: var(--transition-ease-overlay-exit);
+    --transition-stagger-step: 40ms;
+    --page-transition-enter-distance: 10px;
+    --page-transition-exit-distance: 0px;
+}
+
+/* ── 1. Page Route Glide & Fade Transitions ── */
+.page-transition-container {
+    position: relative;
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+}
+
+.page-transition-layer {
+    grid-column: 1 / -1;
+    grid-row: 1 / -1;
+    width: 100%;
+}
+
+/* A page switch moves the whole layer as one piece (transform only), and fades the screen by fading
+ * its surfaces, never the layer: opacity below 1 on an ancestor of a glass surface makes it that
+ * surface's backdrop root, and the glass would blur nothing for the whole switch.
+ * The surfaces that fade (the partition below) are
+ *   - every outermost glass surface: opacity on the blurring element keeps its blur, and its text
+ *     fades with it, so text and its box can never drift apart;
+ *   - every outermost block that holds no glass at all (headings, plain text, icons).
+ * Blocks that hold glass are never faded; their pieces are. All of it runs on the compositor. */
+@keyframes pageTransitionEnter {
+    0% {
+        transform: translate3d(0, var(--page-transition-enter-distance, 8px), 0);
+    }
+    100% {
+        transform: none;
+    }
+}
+
+@keyframes pageTransitionExit {
+    0% {
+        transform: none;
+    }
+    100% {
+        transform: none;
+    }
+}
+
+/* One-sided keyframes: exit starts from live --page-exit-from-opacity (default 1) so interrupted entrances fade smoothly. */
+@keyframes pageSurfaceIn {
+    from { opacity: 0; }
+}
+
+@keyframes pageSurfaceOut {
+    from { opacity: var(--page-exit-from-opacity, 1); }
+    to { opacity: 0; }
+}
+
+.universal-page-enter {
+    --page-transition-enter-distance: var(--page-switch-rise, 10px);
+    animation: pageTransitionEnter var(--page-switch-enter-duration, 360ms) var(--page-transition-ease-enter, cubic-bezier(0.22, 1, 0.36, 1)) var(--page-switch-enter-delay, 0ms) both;
+    pointer-events: auto;
+    will-change: auto;
+    z-index: 2;
+}
+
+.universal-page-entered {
+    opacity: 1;
+    transform: none;
+    will-change: auto;
+    pointer-events: auto;
+    z-index: 1;
+}
+
+.universal-page-exit {
+    --page-transition-exit-distance: var(--page-switch-lift, 0px);
+    animation: pageTransitionExit var(--page-exit-duration, var(--page-switch-exit-duration, 120ms)) var(--transition-ease-overlay-exit, cubic-bezier(0.4, 0, 1, 1)) both;
+    pointer-events: none;
+    z-index: 1;
+}
+
+/* Sections ride the layer instead of each rising on its own (one motion for the whole screen). */
+.page-transition-layer:is(.universal-page-enter, .universal-page-entered, .universal-page-exit) :is(.entrance-group > *, .waterfall-cascade > *, .waterfall-cascade-item, .recent-items-stagger > *, .entrance, [class*="cascade-item-"]) {
+    animation: none;
+}
+
+/* The fading partition: tagged [data-page-fade] by pageFadePartition.ts (every outermost glass surface,
+ * and every outermost block holding no glass) when the switch starts. A tag is one cheap attribute match;
+ * the :has() selectors it replaces re-checked every element of both pages on each class flip.
+ * The layer attribute keeps this rule above glass.css's "glass holding glass" reset. Must come after the rule above. */
+.page-transition-layer[data-page-layer].universal-page-enter [data-page-fade] {
+    animation: pageSurfaceIn var(--page-fade-in-duration, 360ms) var(--page-fade-in-ease, cubic-bezier(0.22, 1, 0.36, 1)) var(--page-switch-enter-delay, 0ms) both;
+}
+
+.page-transition-layer[data-page-layer].universal-page-exit [data-page-fade] {
+    animation: pageSurfaceOut var(--page-exit-duration, var(--page-switch-exit-duration, 120ms)) var(--transition-ease-overlay-exit, cubic-bezier(0.4, 0, 1, 1)) both;
+}
+
+.universal-page-holding,
+[data-page-switch-holding="true"] {
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.universal-page-exited {
+    display: none !important;
+    animation: none !important;
+}
+
+/* ── 2. Stagger Utility for Grid/List Children (capped at 6 items) ── */
+.transition-stagger > *:nth-child(1) { --stagger-index: 0; }
+.transition-stagger > *:nth-child(2) { --stagger-index: 1; }
+.transition-stagger > *:nth-child(3) { --stagger-index: 2; }
+.transition-stagger > *:nth-child(4) { --stagger-index: 3; }
+.transition-stagger > *:nth-child(5) { --stagger-index: 4; }
+.transition-stagger > *:nth-child(6) { --stagger-index: 5; }
+.transition-stagger > *:nth-child(n+7) { --stagger-index: 6; }
+
+.transition-stagger > * {
+    animation-delay: calc(var(--transition-stagger-step, 40ms) * var(--stagger-index, 0));
+}
+
+/* ── 3. Accessibility: Reduced Motion ── opacity only, no travel or scale ── */
+@media (prefers-reduced-motion: reduce) {
+    /* The layer keeps still; its surfaces still fade (80ms out, 180ms in, opacity only, never on the layer). */
+    :root {
+        --page-switch-exit-duration: 80ms;
+        --page-fade-in-duration: 180ms;
+    }
+
+    .universal-page-enter,
+    .universal-page-exit {
+        animation: none !important;
+        transform: none !important;
+    }
+}

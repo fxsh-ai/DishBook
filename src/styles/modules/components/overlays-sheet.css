@@ -1,0 +1,122 @@
+/* ── Sheets: Base UI Drawer, the background indent and the step sheet. Imported by overlays.css; reduced motion lives there. ── */
+
+/* ── Drawer (Base UI Drawer) ──
+   Phone: flush to the bottom edge, full width, top corners rounded, the home-indicator inset padded inside.
+   Wide: a floating card with equal insets on every side and every corner rounded. Never half-detached. */
+.ov-sheet-viewport {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    touch-action: none;
+    pointer-events: none;
+}
+.ov-sheet {
+    box-sizing: border-box;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    inline-size: 100%;
+    max-block-size: calc(100dvh - var(--space-10));
+    /* The safe-area inset sits inside the sheet; snap offset padding keeps content above the fold at partial snaps. */
+    padding-block-end: calc(env(safe-area-inset-bottom) + max(0px, calc(var(--drawer-snap-point-offset, 0px) + var(--drawer-swipe-movement-y, 0px))));
+    border-radius: var(--r-sheet);
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+    overflow: hidden;
+    background: var(--color-surface-overlay);
+    color: var(--color-fg);
+    /* Top highlight: in dark the raised sheet otherwise melts into the dimmed page. */
+    box-shadow: var(--shadow-overlay), inset 0 0.5px 0 var(--color-separator);
+    outline: none;
+    pointer-events: auto;
+    touch-action: none;
+    transform: translateY(calc(var(--drawer-snap-point-offset, 0px) + var(--drawer-swipe-movement-y, 0px)));
+    transition: transform var(--ov-sheet-duration) var(--ov-ease-sheet);
+}
+.ov-sheet:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+.ov-sheet[data-swiping] { transition-duration: 0ms; user-select: none; }
+.ov-sheet[data-starting-style],
+.ov-sheet[data-ending-style] { transform: translateY(100%); }
+.ov-sheet[data-ending-style] { transition-duration: calc(var(--drawer-swipe-strength, 1) * 400ms); }
+/* Full strength at every snap point, matching the alert scrim (Base UI reports swipe progress 1 at a partial snap,
+ * so a progress-driven dim weakened it there). It fades to 0 through data-ending-style on close. */
+.ov-backdrop[data-sheet] {
+    transition-duration: var(--ov-sheet-duration);
+    transition-timing-function: var(--ov-ease-sheet);
+}
+.ov-backdrop[data-sheet][data-swiping] { transition-duration: 0ms; }
+.ov-backdrop[data-sheet][data-starting-style],
+.ov-backdrop[data-sheet][data-ending-style] { opacity: 0; }
+.ov-backdrop[data-sheet][data-ending-style] { transition-duration: calc(var(--drawer-swipe-strength, 1) * 400ms); }
+
+@media (width >= 40rem) {
+    .ov-sheet-viewport { padding: var(--space-6); }
+    .ov-sheet {
+        inline-size: min(100%, 30rem);
+        max-block-size: calc(100dvh - var(--space-12));
+        padding-block-end: max(0px, calc(var(--drawer-snap-point-offset, 0px) + var(--drawer-swipe-movement-y, 0px)));
+        border-radius: var(--r-sheet);
+    }
+    .ov-sheet[data-starting-style],
+    .ov-sheet[data-ending-style] { transform: translateY(calc(100% + var(--space-6) + 2px)); }
+}
+
+.ov-sheet-header {
+    flex-shrink: 0;
+    padding: var(--space-2) var(--space-5) var(--space-3);
+    touch-action: none;
+    user-select: none;
+}
+/* Grabber: a drawn bar, 36 x 5 like the system one. Purely visual; dragging works on the whole header. */
+.ov-sheet-grabber {
+    inline-size: 2.25rem;
+    block-size: 0.3125rem;
+    margin: 0 auto var(--space-3);
+    border-radius: var(--r-capsule);
+    background: var(--color-fill-active);
+}
+.ov-sheet-header-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-block-size: 44px; }
+.ov-sheet-header-row > .btn { margin-inline-end: calc(-1 * var(--space-3)); }
+.ov-sheet-body {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: auto;
+    padding: 0 var(--space-5) var(--space-5);
+}
+
+/* Background scale-back while any sheet is open (Drawer.Indent receives data-active). */
+/* The frame clips to the same radius as the scaled indent, so no square dark corners show behind it. */
+.ov-indent-frame { position: relative; isolation: isolate; border-radius: var(--r-card); overflow: clip; }
+.ov-indent-background {
+    position: absolute;
+    inset: 0;
+    background: var(--color-indent-backdrop);
+}
+/* Hidden at rest so its edge never antialiases through the frame's rounded clip; it hides only after
+   the indent has scaled back (matches the indent's 400ms return). */
+.ov-indent-background[data-inactive] { visibility: hidden; transition: visibility 0s linear 400ms; }
+.ov-indent {
+    --indent-progress: calc(1 - var(--drawer-swipe-progress, 0));
+    /* 0 while a finger drags the sheet (progress > 0), so the background tracks the finger 1:1. */
+    --indent-transition: calc(1 - clamp(0, calc(var(--drawer-swipe-progress, 0) * 100000), 1));
+    position: relative;
+    background: var(--color-bg);
+    transform-origin: 50% 0;
+    transition-property: transform, border-radius;
+    transition-timing-function: var(--ov-ease-sheet);
+    transition-duration: calc(400ms * var(--indent-transition)), calc(250ms * var(--indent-transition));
+}
+.ov-indent[data-active] {
+    transform: scale(calc(0.94 + 0.06 * var(--drawer-swipe-progress, 0))) translateY(calc(var(--space-3) * var(--indent-progress)));
+    border-radius: var(--r-card);
+    overflow: clip;
+}
+
+/* ── Step sheet: the same floating card, narrower on wide screens; its height follows the active step ── */
+@media (width >= 40rem) { .ov-step-sheet { inline-size: min(100%, 26rem); } }
+.ov-step { padding: var(--space-2) var(--space-5) var(--space-6); }

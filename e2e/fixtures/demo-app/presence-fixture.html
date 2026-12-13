@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Presence fixture</title>
+<!--
+  Elements that appear and disappear in known ways. The presence self-test requires the recorder to flag the
+  instant ones (a, b, e, i) and to pass the animated ones (c, d, f, g, h, j, k). g fades a wrapper around glass
+  (blur cut: warns); j fades the glass itself (blur kept: no warning); k is a dialog.
+  l, n and o are planted flashes for the flash recorder: l turns a box red for two frames (flicker), n hides the
+  page for two frames (blank frame), o paints a stray box for two frames (double render). m pulses a box smoothly
+  out and back and must not count as a flicker. p swaps content inside a box that exits at the same moment: only
+  the box's exit is judged. q is g inside a page layer that is switching pages: the cut belongs to the page switch.
+  r removes an invisible hit area at once: it paints nothing. s swaps two sparse layouts whose cards fade themselves.
+  Never "fix" the instant cases: fix the recorder.
+-->
+<style>
+  body { margin: 0; background: rgb(24, 26, 32); color: #fff; font: 14px/1.4 system-ui, sans-serif; }
+  #root { padding: 16px; display: flex; flex-direction: column; gap: 6px; }
+  .row { display: flex; align-items: center; gap: 12px; min-height: 64px; }
+  .row > button { padding: 8px 12px; color: #fff; background: rgba(255, 255, 255, 0.15); border: 0; border-radius: 10px; width: 150px; font: inherit; cursor: pointer; }
+  .slot { width: 240px; }
+  .box { height: 44px; width: 220px; border-radius: 12px; background: rgba(255, 255, 255, 0.25); color: #fff; padding: 10px; box-sizing: border-box; }
+  .glass { background: rgba(255, 255, 255, 0.12); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+  @keyframes entrance { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  .entrance { animation: entrance 320ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .modal-layer { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; }
+  .scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.5); }
+  .dialog { position: relative; width: 280px; padding: 20px; border-radius: 20px; }
+  .acc { overflow: hidden; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="modal-root"></div>
+<script>
+(() => {
+  const root = document.getElementById('root');
+  const EASE = 'cubic-bezier(0.16, 1, 0.3, 1)';
+  const fade = { duration: 320, easing: EASE };
+  const html = (s) => { const t = document.createElement('template'); t.innerHTML = s.trim(); return t.content.firstElementChild; };
+  const box = (id, text, cls = '') => html(`<div class="box ${cls}" data-testid="case-${id}">${text}</div>`);
+  /** Runs `undo` two animation frames after `apply`, so the planted state is painted and then reverted. */
+  const forTwoFrames = (apply, undo) => { apply(); requestAnimationFrame(() => requestAnimationFrame(undo)); };
+  const exitThenRemove = (el, frames, ms = 320) => el.animate(frames, { duration: ms, easing: 'ease-in', fill: 'forwards' }).finished.then(() => el.remove());
+
+  function row(id, label, onClick) {
+    const r = html(`<div class="row"><button type="button" data-testid="trigger-${id}">${label}</button><div class="slot"></div></div>`);
+    root.append(r);
+    const slot = r.querySelector('.slot');
+    r.querySelector('button').addEventListener('click', () => onClick(slot));
+    return slot;
+  }
+
+  row('a', 'Mount instantly', (slot) => { const old = slot.firstElementChild; if (old) old.remove(); else slot.append(box('a', 'mounted instantly')); });
+  row('b', 'Unmount instantly', (slot) => slot.firstElementChild?.remove()).append(box('b', 'unmounts instantly'));
+  row('c', 'Mount animated', (slot) => {
+    const old = slot.firstElementChild;
+    if (old) { old.remove(); return; }
+    const el = box('c', 'mounts animated');
+    slot.append(el);
+    el.animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], fade);
+  });
+  row('d', 'Exit animated', (slot) => { const el = slot.firstElementChild; if (el) exitThenRemove(el, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-14px)' }]); })
+    .append(box('d', 'exits animated'));
+  const e = row('e', 'Toggle display', () => { const el = e.firstElementChild; el.style.display = el.style.display === 'none' ? 'block' : 'none'; });
+  e.append(box('e', 'display toggled'));
+  row('f', 'Toggle accordion', (slot) => {
+    const open = slot.firstElementChild;
+    if (open) { exitThenRemove(open, [{ height: `${open.offsetHeight}px` }, { height: '0px' }], 280); return; }
+    const acc = html('<div class="acc"><div class="box" data-testid="case-f" style="height: 60px">accordion body</div></div>');
+    slot.append(acc);
+    acc.animate([{ height: '0px' }, { height: `${acc.offsetHeight}px` }], { duration: 280, easing: EASE });
+  });
+  const fadeWrappedGlass = (id, text) => (slot) => {
+    const old = slot.firstElementChild;
+    if (old) { old.remove(); return; }
+    const wrap = html(`<div data-testid="case-${id}"><div class="box glass">${text}</div></div>`);
+    slot.append(wrap);
+    wrap.animate([{ opacity: 0 }, { opacity: 1 }], fade);
+  };
+  row('g', 'Fade glass', fadeWrappedGlass('g', 'glass faded by opacity'));
+  let h = 0;
+  const swapIn = (slot, content) => {
+    const layer = html('<div class="swap-layer"></div>');
+    layer.append(content);
+    slot.replaceChildren(layer);
+  };
+  const hSlot = row('h', 'Crossfade swap', (slot) => { h += 1; swapIn(slot, box('h', `swap content ${h}`, 'entrance')); });
+  swapIn(hSlot, box('h', 'swap content 0'));
+  let i = 0;
+  const iSlot = row('i', 'Instant swap', (slot) => { i += 1; swapIn(slot, box('i', `hard cut ${i}`)); });
+  swapIn(iSlot, box('i', 'hard cut 0'));
+  row('j', 'Fade glass itself', (slot) => {
+    const old = slot.firstElementChild;
+    if (old) { old.remove(); return; }
+    const el = box('j', 'glass fading its own opacity', 'glass');
+    slot.append(el);
+    el.animate([{ opacity: 0 }, { opacity: 1 }], fade);
+  });
+
+  const modalRoot = document.getElementById('modal-root');
+  const closeModal = () => {
+    const layer = modalRoot.firstElementChild;
+    if (!layer || layer.dataset.closing) return;
+    layer.dataset.closing = '1';
+    layer.querySelector('.scrim').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: 'ease-in', fill: 'forwards' });
+    exitThenRemove(layer.querySelector('.dialog'), [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.96)' }], 220).then(() => layer.remove());
+  };
+  row('k', 'Open modal', () => {
+    if (modalRoot.firstElementChild) return;
+    const layer = html('<div class="modal-layer"><div class="scrim"></div><div class="dialog glass" role="dialog" aria-label="Fixture modal"><div class="box" data-testid="case-k">modal body</div></div></div>');
+    modalRoot.append(layer);
+    layer.querySelector('.scrim').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' });
+    layer.querySelector('.dialog').animate([{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], { duration: 280, easing: EASE });
+  });
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') closeModal(); });
+
+  const l = row('l', 'Flicker', () => { const el = l.firstElementChild; forTwoFrames(() => { el.style.background = 'rgb(220, 30, 30)'; }, () => { el.style.background = ''; }); });
+  l.append(box('l', 'flickers red'));
+  const m = row('m', 'Smooth pulse', () => { const el = m.firstElementChild; el.style.opacity = '0.2'; });
+  m.append(box('m', 'pulses smoothly'));
+  m.firstElementChild.style.transition = 'opacity 250ms ease-in-out';
+  m.firstElementChild.addEventListener('transitionend', (ev) => { if (ev.target.style.opacity === '0.2') ev.target.style.opacity = '1'; });
+  row('n', 'Blank frame', () => forTwoFrames(() => { root.style.visibility = 'hidden'; }, () => { root.style.visibility = ''; })).append(box('n', 'page blanks'));
+
+  let p = 0;
+  const pSlot = row('p', 'Swap while exiting', (slot) => {
+    const wrapper = slot.querySelector('.transition-wrapper');
+    if (!wrapper || wrapper.dataset.closing) return;
+    wrapper.dataset.closing = '1';
+    p += 1;
+    swapIn(wrapper.querySelector('[data-testid="case-p"]'), box('p-content', `exiting swap ${p}`, 'entrance'));
+    exitThenRemove(wrapper, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(8px)' }], 300);
+  });
+  const pWrap = html('<div class="transition-wrapper"><div data-testid="case-p"></div></div>');
+  pSlot.append(pWrap);
+  swapIn(pWrap.firstElementChild, box('p-content', 'exiting swap 0'));
+
+  row('q', 'Fade glass in a page switch', (slot) => fadeWrappedGlass('q', 'glass faded during a page switch')(slot.firstElementChild))
+    .append(html('<div class="page-switching"></div>'));
+  row('r', 'Drop hit area', (slot) => slot.firstElementChild?.remove()).append(html('<div data-testid="case-r" style="width: 20px; height: 44px"></div>'));
+  let s = 0;
+  const sparse = (n) => {
+    const layer = html(`<div data-testid="case-s" style="display: flex; flex-direction: column; align-items: ${n % 2 ? 'flex-end' : 'flex-start'}; gap: 80px"></div>`);
+    layer.append(html(`<div class="box glass entrance" style="width: 90px">card ${n}</div>`), html('<div class="box glass entrance" style="width: 90px">second</div>'));
+    return layer;
+  };
+  const sSlot = row('s', 'Swap sparse layout', (slot) => { s += 1; swapIn(slot, sparse(s)); });
+  swapIn(sSlot, sparse(0));
+  row('o', 'Stray render', (slot) => { const el = box('o', 'stray render'); forTwoFrames(() => slot.append(el), () => el.remove()); });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+/* Kit stylesheet aggregator. Rebrand by overriding brand.css; tokens.css holds the semantic roles every module reads. */
+@import './brand.css';
+@import './tokens.css';
+@import './modules/base/reset.css';
+@import './modules/base/tokens.css';
+@import './modules/base/theme.css';
+@import './modules/base/squircle.css';
+@import './modules/base/shape.css';
+@import './modules/components/glass.css';
+@import './modules/components/forms.css';
+@import './modules/components/navigation.css';
+@import './modules/components/motionFeedback.css';
+@import './modules/core/press.css';
+@import './modules/ui.css';
+@import './modules/animations/pageTransitions.css';
+@import './modules/animations/tabCrossfade.css';
+@import './modules/animations/spin.css';
+@import './modules/controls.css';
+@import './modules/support.css';
+@import './modules/components/overlays.css';
+@import './modules/components/gestures.css';
+@import './modules/components/surfaces.css';
+@import './modules/components/display.css';

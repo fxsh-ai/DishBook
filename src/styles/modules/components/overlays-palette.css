@@ -1,0 +1,38 @@
+/* Imported by overlays.css; reduced motion lives there. */
+
+/* ── Command palette: a dialog holding an inline combobox ── */
+.ov-palette-viewport {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal);
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: max(var(--space-4), 12dvh) var(--ov-gutter) var(--ov-gutter);
+}
+/* Compound selectors outrank .ov-dialog-card rules, which overlays.css declares after this import. */
+.ov-dialog-card.ov-palette {
+    inline-size: min(100%, 36rem);
+    padding: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    max-block-size: min(32rem, 76dvh);
+}
+/* A palette opens many times a day: no scale, it is simply there. */
+.ov-dialog-card.ov-palette,
+.ov-dialog-card.ov-palette[data-starting-style],
+.ov-dialog-card.ov-palette[data-ending-style] { transform: none; transition: none; opacity: 1; }
+.ov-palette-search {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: 0 var(--space-4);
+    border-block-end: 1px solid var(--color-separator);
+    color: var(--color-fg-muted);
+}
+.ov-palette-search .ov-field-input { block-size: 3.25rem; color: var(--color-fg); font-size: var(--text-base); }
+.ov-palette-list { flex: 1; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-2); }
+/* A group after another opens with a gap, so its label never sits tight under the previous row. */
+.ov-palette-list .ov-group + .ov-group { margin-block-start: var(--space-2); }
+.ov-palette-list .ov-empty { padding-block: var(--space-8); }

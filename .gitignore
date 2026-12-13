@@ -1,0 +1,12 @@
+node_modules
+dist
+.wrangler
+.dev.vars
+.env
+.env.*
+!.dev.vars.example
+.eslintcache
+tsconfig.tsbuildinfo
+coverage
+.DS_Store
+notes-import/

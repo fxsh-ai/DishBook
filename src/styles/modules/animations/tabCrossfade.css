@@ -1,0 +1,27 @@
+/* ── Stacked-layer crossfade: both layers share one grid cell so the container never collapses. ── */
+.tab-crossfade-container {
+    position: relative;
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    box-sizing: border-box;
+}
+
+.tab-crossfade-layer {
+    grid-column: 1 / -1;
+    grid-row: 1 / -1;
+    width: 100%;
+    box-sizing: border-box;
+    min-width: 0;
+}
+
+.tab-crossfade-incoming {
+    z-index: 2;
+    pointer-events: auto;
+}
+
+.tab-crossfade-outgoing {
+    z-index: 1;
+    pointer-events: none;
+}

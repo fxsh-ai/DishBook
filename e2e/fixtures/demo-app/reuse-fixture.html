@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reuse census fixture</title>
+<!--
+  Deliberately hand-built duplicates of shared components ("Planted ...") beside the real shared components
+  ("Real ..."). The reuse census self-test must flag every planted item and must not flag the real ones.
+  Never "fix" this page: fix the detector.
+-->
+<style>
+  body { margin: 0; background: rgb(24, 26, 32); color: #fff; font: 15px/1.4 system-ui, sans-serif; }
+  #root { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+  .btn-look { min-height: 44px; padding: 0 20px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.08); color: #fff; font: inherit; font-size: 15px; font-weight: 600; backdrop-filter: blur(20px); align-self: flex-start; cursor: pointer; }
+  .primary { background: rgb(110, 160, 255); color: rgb(12, 18, 32); border-color: transparent; }
+  [data-ui="segmented-toggle"] { display: flex; gap: 4px; padding: 4px; border-radius: 22px; background: rgba(255, 255, 255, 0.08); align-self: flex-start; }
+  [data-ui="segmented-toggle"] button { border: 0; border-radius: 18px; padding: 8px 16px; background: transparent; color: #fff; font: inherit; cursor: pointer; }
+  [data-ui="segmented-toggle"] button[aria-selected="true"] { background: rgba(255, 255, 255, 0.2); }
+  .pill { padding: 8px 16px; border-radius: 18px; border: 1px solid rgba(255, 255, 255, 0.2); color: #fff; font: inherit; font-size: 14px; cursor: pointer; }
+  [data-ui="container"][data-ui-variant="badge"] { align-self: flex-start; padding: 2px 10px; font-size: 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.16); }
+  .icon-button { width: 36px; height: 36px; min-height: 36px; padding: 0; display: flex; align-items: center; justify-content: center; }
+</style>
+</head>
+<body>
+<div id="root">
+  <div data-ui="segmented-toggle" role="tablist" id="realToggle">
+    <button type="button" role="tab" aria-selected="true">Real A</button>
+    <button type="button" role="tab" aria-selected="false">Real B</button>
+  </div>
+
+  <div data-testid="planted-toggle" style="display: flex; gap: 6px" id="plantedToggle">
+    <button type="button" class="pill">One</button>
+    <button type="button" class="pill">Two</button>
+    <button type="button" class="pill">Three</button>
+  </div>
+
+  <button type="button" class="btn-look" data-ui="button" data-ui-variant="secondary">Real Save</button>
+  <button type="button" class="btn-look" data-ui="glass-card" data-ui-raw-control="true">Planted Save</button>
+
+  <div data-testid="planted-row" style="display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 16px; border-radius: 16px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15)"><span>Alpha</span><span style="opacity: 0.6">row detail</span></div>
+  <div data-testid="planted-row" style="display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 16px; border-radius: 16px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15)"><span>Beta</span><span style="opacity: 0.6">row detail</span></div>
+  <div data-testid="planted-row" style="display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 16px; border-radius: 16px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15)"><span>Gamma</span><span style="opacity: 0.6">row detail</span></div>
+
+  <input placeholder="Planted raw input" style="padding: 10px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.1); color: #fff">
+
+  <span data-testid="planted-badge" style="align-self: flex-start; padding: 2px 10px; font-size: 12px; border-radius: 999px; background: rgba(80,200,120,0.4)">Planted badge</span>
+  <span data-ui="container" data-ui-variant="badge">Real badge</span>
+
+  <!-- Legit: a two-button action pair whose click closes the surface is not a toggle. -->
+  <div style="display: flex; gap: 8px" id="pair">
+    <button type="button" class="btn-look" data-ui="button" data-ui-variant="secondary">Real Dismiss</button>
+    <button type="button" class="btn-look primary" data-ui="button" data-ui-variant="primary">Real Keep</button>
+  </div>
+
+  <div style="width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: rgba(255,255,255,0.12)">
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 12 L10 4 L12 6 L4 14 Z" fill="#fff"/></svg>
+  </div>
+  <button type="button" class="btn-look icon-button" data-ui="button" data-ui-variant="secondary" aria-label="Real icon button">
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 12 L10 4 L12 6 L4 14 Z" fill="#fff"/></svg>
+  </button>
+
+  <div data-testid="planted-overlay" style="position: fixed; right: 8px; bottom: 8px; width: 300px; height: 120px; z-index: 50; border-radius: 18px; background: rgba(0,0,0,0.7); border: 1px solid rgba(255,255,255,0.2)">Planted overlay</div>
+</div>
+<script>
+  const real = document.querySelectorAll('#realToggle button');
+  real.forEach((b) => b.addEventListener('click', () => real.forEach((o) => o.setAttribute('aria-selected', String(o === b)))));
+  const planted = document.querySelectorAll('#plantedToggle button');
+  const paint = (selected) => planted.forEach((o) => {
+    o.style.background = o === selected ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.06)';
+    o.style.fontWeight = o === selected ? '700' : '400';
+  });
+  planted.forEach((b) => b.addEventListener('click', () => paint(b)));
+  paint(planted[0]);
+  document.querySelectorAll('#pair button').forEach((b) => b.addEventListener('click', () => document.getElementById('pair').remove()));
+</script>
+</body>
+</html>

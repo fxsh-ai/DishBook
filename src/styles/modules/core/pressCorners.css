@@ -1,0 +1,170 @@
+/* UI-PRESS-5, UI-PRESS-7 & UI-PRESS-9: concentric per-corner radii on row hover/press highlights
+ * across ALL rounded containers (.list-group, [role="menu"], .ep-exam-box, [data-press-container]).
+ *
+ * Rule (UI-PRESS-9):
+ * - Highlight radius per corner = max(0, container corner radius - inset on that side).
+ * - Flush highlight (inset 0) = exact container corner radius.
+ * - Middle rows use the nested inner radius only on corners not adjacent to the container edge.
+ * - Works for both direct and wrapped interactive rows while ignoring SVG superellipse borders.
+ */
+
+.list-group {
+    --list-row-corner-radius: max(4px, calc(var(--press-container-radius, var(--r-block, 24px)) - var(--list-group-pad, 0px)));
+    --list-row-inner-radius: min(var(--list-row-radius, 12px), var(--list-row-corner-radius));
+    --r-row-action: max(4px, calc(var(--list-row-corner-radius) - var(--row-action-inset, 8px)));
+}
+
+/* Base / middle row radii for direct and wrapped interactive rows inside .list-group.
+ * Applied at rest (with !important to outrank .shape-nested) and never toggled on :hover
+ * so hovering a grouped row never shifts its corner geometry. Solo rows (.list-row--solo)
+ * are standalone GlassCards that own their own squircle radius and are excluded. */
+.list-group > .list-row:not(.list-row--static):not(.list-row--solo),
+.list-group > :not(.superellipse-border-svg):not(.list-row) .list-row:not(.list-row--static):not(.list-row--solo):not(.ep-topics-subrows .list-row):not(.list-group .list-group .list-row),
+.list-group > :not(.superellipse-border-svg) .swipe-action-row {
+    border-top-left-radius: var(--list-row-inner-radius, 12px) !important;
+    border-top-right-radius: var(--list-row-inner-radius, 12px) !important;
+    border-bottom-right-radius: var(--list-row-inner-radius, 12px) !important;
+    border-bottom-left-radius: var(--list-row-inner-radius, 12px) !important;
+}
+
+/* First row (direct or wrapped): top corners match container top corners concentrically */
+.list-group > .list-row:not(.list-row--static):not(.list-row--solo):nth-child(1 of .list-row),
+.list-group > :nth-child(1 of :not(.superellipse-border-svg)):is(.list-row:not(.list-row--static):not(.list-row--solo)),
+.list-group > :nth-child(1 of :not(.superellipse-border-svg)):not(.list-row) .list-row:not(.list-row--static):not(.list-row--solo):not(.ep-topics-subrows .list-row):not(.list-group .list-group .list-row),
+.list-group > :nth-child(1 of :not(.superellipse-border-svg)) .swipe-action-row {
+    border-top-left-radius: var(--list-row-corner-radius) !important;
+    border-top-right-radius: var(--list-row-corner-radius) !important;
+}
+
+/* Last row (direct or wrapped): bottom corners match container bottom corners concentrically */
+.list-group > .list-row:not(.list-row--static):not(.list-row--solo):nth-last-child(1 of .list-row),
+.list-group > :nth-last-child(1 of :not(.superellipse-border-svg)):is(.list-row:not(.list-row--static):not(.list-row--solo)),
+.list-group > :nth-last-child(1 of :not(.superellipse-border-svg)):not(.list-row) .list-row:not(.list-row--static):not(.list-row--solo):not(.ep-topics-subrows .list-row):not(.list-group .list-group .list-row),
+.list-group > :nth-last-child(1 of :not(.superellipse-border-svg)) .swipe-action-row {
+    border-bottom-right-radius: var(--list-row-corner-radius) !important;
+    border-bottom-left-radius: var(--list-row-corner-radius) !important;
+}
+
+/* Explicit per-corner overrides for multi-column grids inside grouped containers */
+.list-group > .list-row[data-corner-tl]:not(.list-row--static):not(.list-row--solo) {
+    border-top-left-radius: var(--list-row-corner-radius) !important;
+}
+
+.list-group > .list-row[data-corner-tr]:not(.list-row--static):not(.list-row--solo) {
+    border-top-right-radius: var(--list-row-corner-radius) !important;
+}
+
+.list-group > .list-row[data-corner-br]:not(.list-row--static):not(.list-row--solo) {
+    border-bottom-right-radius: var(--list-row-corner-radius) !important;
+}
+
+.list-group > .list-row[data-corner-bl]:not(.list-row--static):not(.list-row--solo) {
+    border-bottom-left-radius: var(--list-row-corner-radius) !important;
+}
+
+/* UI-PRESS-9: Flush single-row containers (inset 0) inherit exact container corner radius. */
+.ep-exam-box .ep-exam-row,
+[data-press-flush="true"] > .press-inset,
+[data-press-flush="true"] > .list-row {
+    border-top-left-radius: var(--press-container-radius, var(--r-tile, 20px)) !important;
+    border-top-right-radius: var(--press-container-radius, var(--r-tile, 20px)) !important;
+    border-bottom-right-radius: var(--press-container-radius, var(--r-tile, 20px)) !important;
+    border-bottom-left-radius: var(--press-container-radius, var(--r-tile, 20px)) !important;
+}
+
+/* UI-PRESS-9: Rounded vertical menu popovers (e.g. Adjust menu, vertical action menus). */
+.tutor-adjust-menu,
+[role="menu"][data-orientation="vertical"] {
+    --press-menu-corner-radius: max(0px, calc(var(--press-container-radius, var(--r-control, 14px)) - var(--menu-pad, 6px)));
+    --press-menu-inner-radius: min(var(--list-row-radius, 8px), var(--press-menu-corner-radius));
+}
+
+.tutor-adjust-menu [role="menuitem"],
+[role="menu"][data-orientation="vertical"] [role="menuitem"] {
+    border-top-left-radius: var(--press-menu-inner-radius) !important;
+    border-top-right-radius: var(--press-menu-inner-radius) !important;
+    border-bottom-right-radius: var(--press-menu-inner-radius) !important;
+    border-bottom-left-radius: var(--press-menu-inner-radius) !important;
+}
+
+.tutor-adjust-menu [role="menuitem"]:nth-child(1 of [role="menuitem"]),
+[role="menu"][data-orientation="vertical"] [role="menuitem"]:nth-child(1 of [role="menuitem"]) {
+    border-top-left-radius: var(--press-menu-corner-radius) !important;
+    border-top-right-radius: var(--press-menu-corner-radius) !important;
+}
+
+.tutor-adjust-menu [role="menuitem"]:nth-last-child(1 of [role="menuitem"]),
+[role="menu"][data-orientation="vertical"] [role="menuitem"]:nth-last-child(1 of [role="menuitem"]) {
+    border-bottom-right-radius: var(--press-menu-corner-radius) !important;
+    border-bottom-left-radius: var(--press-menu-corner-radius) !important;
+}
+
+/* UI-PRESS-9: Rounded horizontal menu popovers (e.g. RowMoreMenu). */
+.row-more-menu {
+    --press-menu-corner-radius: max(0px, calc(var(--press-container-radius, var(--r-control, 14px)) - var(--menu-pad, 5px)));
+    --press-menu-inner-radius: min(var(--list-row-radius, 8px), var(--press-menu-corner-radius));
+}
+
+.row-more-menu :is([role="menuitem"], .row-more-item) {
+    border-top-left-radius: var(--press-menu-inner-radius) !important;
+    border-top-right-radius: var(--press-menu-inner-radius) !important;
+    border-bottom-right-radius: var(--press-menu-inner-radius) !important;
+    border-bottom-left-radius: var(--press-menu-inner-radius) !important;
+}
+
+.row-more-menu :is([role="menuitem"], .row-more-item):first-of-type {
+    border-top-left-radius: var(--press-menu-corner-radius) !important;
+    border-bottom-left-radius: var(--press-menu-corner-radius) !important;
+}
+
+.row-more-menu :is([role="menuitem"], .row-more-item):last-of-type {
+    border-top-right-radius: var(--press-menu-corner-radius) !important;
+    border-bottom-right-radius: var(--press-menu-corner-radius) !important;
+}
+
+/* UI-PRESS-9: Generic rounded container helper for any kit consumer. */
+[data-press-container] {
+    --press-item-corner-radius: max(0px, calc(var(--press-container-radius, var(--r-block, 24px)) - var(--press-container-pad, 0px)));
+    --press-item-inner-radius: min(var(--list-row-radius, 12px), var(--press-item-corner-radius));
+}
+
+[data-press-container] > :is(button, a, [role="button"], [role="menuitem"]) {
+    border-top-left-radius: var(--press-item-inner-radius) !important;
+    border-top-right-radius: var(--press-item-inner-radius) !important;
+    border-bottom-right-radius: var(--press-item-inner-radius) !important;
+    border-bottom-left-radius: var(--press-item-inner-radius) !important;
+}
+
+[data-press-container] > :is(button, a, [role="button"], [role="menuitem"]):first-of-type {
+    border-top-left-radius: var(--press-item-corner-radius) !important;
+    border-top-right-radius: var(--press-item-corner-radius) !important;
+}
+
+[data-press-container] > :is(button, a, [role="button"], [role="menuitem"]):last-of-type {
+    border-bottom-right-radius: var(--press-item-corner-radius) !important;
+    border-bottom-left-radius: var(--press-item-corner-radius) !important;
+}
+
+/* Concentric inline trailing row actions inside grouped cards (UI-PRESS-7) */
+.list-group .row-inline-action {
+    border-radius: var(--r-row-action) !important;
+}
+
+/* UI-PRESS-6: hide hairline separators above and below a hovered/pressed grouped row. */
+.list-group > .list-row + .list-row::before {
+    opacity: 1;
+    transition: opacity 120ms ease;
+}
+
+.list-group > .list-row:not(.list-row--static):not(:has(:is(.universal-segmented-toggle, .toggle-tab-btn, [role="switch"], input, select, [role="tablist"], [role="slider"]):active)):is(:active, [data-pressed="true"], :focus-visible):not([data-press-cancelled="true"])::before,
+.list-group > .list-row:not(.list-row--static):not(:has(:is(.universal-segmented-toggle, .toggle-tab-btn, [role="switch"], input, select, [role="tablist"], [role="slider"]):active)):is(:active, [data-pressed="true"], :focus-visible):not([data-press-cancelled="true"]) + .list-row::before {
+    opacity: 0;
+}
+
+/* Touch has no hover: a tapped row must not keep its hairlines hidden. */
+@media (hover: hover) and (pointer: fine) {
+    .list-group > .list-row:not(.list-row--static):not(:has(:is(.universal-segmented-toggle, .toggle-tab-btn, [role="switch"], input, select, [role="tablist"], [role="slider"]):hover)):hover::before,
+    .list-group > .list-row:not(.list-row--static):not(:has(:is(.universal-segmented-toggle, .toggle-tab-btn, [role="switch"], input, select, [role="tablist"], [role="slider"]):hover)):hover + .list-row::before {
+        opacity: 0;
+    }
+}

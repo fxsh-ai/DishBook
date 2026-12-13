@@ -1,0 +1,226 @@
+/* Kit tokens. Primitives live in brand.css (neutral, accent) and here (status ramps);
+   components read only the semantic roles below, never a ramp step directly.
+   Theme: follows the OS through color-scheme + light-dark(); [data-theme] on any ancestor pins it. */
+
+:root {
+    color-scheme: light dark;
+}
+[data-theme='light'] { color-scheme: light; }
+[data-theme='dark'] { color-scheme: dark; }
+
+:root {
+    /* ── Status ramps (12-step OKLCH, light/dark pairs) ── */
+    --danger-1: light-dark(oklch(0.993 0.004 27), oklch(0.178 0.020 27));
+    --danger-2: light-dark(oklch(0.982 0.010 27), oklch(0.205 0.030 27));
+    --danger-3: light-dark(oklch(0.959 0.024 27), oklch(0.250 0.060 27));
+    --danger-4: light-dark(oklch(0.937 0.040 27), oklch(0.285 0.080 27));
+    --danger-5: light-dark(oklch(0.912 0.056 27), oklch(0.320 0.096 27));
+    --danger-6: light-dark(oklch(0.882 0.070 27), oklch(0.360 0.110 27));
+    --danger-7: light-dark(oklch(0.840 0.084 27), oklch(0.420 0.124 27));
+    --danger-8: light-dark(oklch(0.775 0.110 27), oklch(0.500 0.150 27));
+    --danger-9: light-dark(oklch(0.560 0.200 27), oklch(0.560 0.200 27));
+    --danger-10: light-dark(oklch(0.520 0.200 27), oklch(0.520 0.195 27));
+    --danger-11: light-dark(oklch(0.520 0.190 27), oklch(0.740 0.150 25));
+    --danger-12: light-dark(oklch(0.240 0.090 27), oklch(0.950 0.050 27));
+    --success-1: light-dark(oklch(0.993 0.003 150), oklch(0.178 0.015 150));
+    --success-2: light-dark(oklch(0.982 0.007 150), oklch(0.205 0.022 150));
+    --success-3: light-dark(oklch(0.959 0.018 150), oklch(0.250 0.045 150));
+    --success-4: light-dark(oklch(0.937 0.030 150), oklch(0.285 0.060 150));
+    --success-5: light-dark(oklch(0.912 0.042 150), oklch(0.320 0.072 150));
+    --success-6: light-dark(oklch(0.882 0.052 150), oklch(0.360 0.083 150));
+    --success-7: light-dark(oklch(0.840 0.063 150), oklch(0.420 0.093 150));
+    --success-8: light-dark(oklch(0.775 0.083 150), oklch(0.500 0.112 150));
+    --success-9: light-dark(oklch(0.550 0.150 150), oklch(0.520 0.140 150));
+    --success-10: light-dark(oklch(0.510 0.150 150), oklch(0.490 0.140 150));
+    --success-11: light-dark(oklch(0.460 0.128 150), oklch(0.800 0.090 150));
+    --success-12: light-dark(oklch(0.240 0.068 150), oklch(0.950 0.037 150));
+    --warning-1: light-dark(oklch(0.993 0.003 78), oklch(0.178 0.016 78));
+    --warning-2: light-dark(oklch(0.982 0.008 78), oklch(0.205 0.024 78));
+    --warning-3: light-dark(oklch(0.959 0.019 78), oklch(0.250 0.048 78));
+    --warning-4: light-dark(oklch(0.937 0.032 78), oklch(0.285 0.064 78));
+    --warning-5: light-dark(oklch(0.912 0.045 78), oklch(0.320 0.077 78));
+    --warning-6: light-dark(oklch(0.882 0.056 78), oklch(0.360 0.088 78));
+    --warning-7: light-dark(oklch(0.840 0.067 78), oklch(0.420 0.099 78));
+    --warning-8: light-dark(oklch(0.775 0.088 78), oklch(0.500 0.120 78));
+    --warning-9: light-dark(oklch(0.820 0.160 78), oklch(0.820 0.160 78));
+    --warning-10: light-dark(oklch(0.795 0.162 76), oklch(0.855 0.150 78));
+    --warning-11: light-dark(oklch(0.470 0.136 78), oklch(0.840 0.096 78));
+    --warning-12: light-dark(oklch(0.240 0.072 78), oklch(0.950 0.040 78));
+
+    /* ── Semantic color roles ── */
+    /* Material ladder, fill-based: sunken < bg < surface < raised < overlay. Light puts white surfaces on a gray
+       canvas; dark lifts each layer (bg .155, surface .21, raised .265, overlay .32) because dark canvases swallow
+       shadows. Hairlines (--color-separator) only divide rows; controls and cards are told apart by fill, not outline.
+       Dark sunken sits between bg and surface, never below bg: a darker-than-canvas well reads as a hole there.
+       Fields use --color-field, a translucent well that reads recessed on whichever layer it lands on. */
+    --color-bg: light-dark(var(--neutral-2), oklch(0.155 0.001 255));
+    --color-surface: light-dark(oklch(1 0 0), oklch(0.21 0.002 255));
+    --color-surface-raised: light-dark(oklch(1 0 0), oklch(0.265 0.004 255));
+    /* Popovers, menus, sheets: the highest layer. */
+    --color-surface-overlay: light-dark(oklch(1 0 0), oklch(0.32 0.005 255));
+    --color-surface-sunken: light-dark(var(--neutral-3), oklch(0.185 0.002 255));
+    --color-fill: light-dark(var(--neutral-4), oklch(0.72 0.006 255 / 0.18));
+    --color-fill-hover: light-dark(var(--neutral-5), oklch(0.72 0.006 255 / 0.25));
+    --color-fill-active: light-dark(var(--neutral-7), oklch(0.72 0.006 255 / 0.32));
+    /* Every disabled control, any variant: half the neutral fill, lighter than an enabled secondary button. */
+    --color-fill-disabled: color-mix(in oklab, var(--color-fill) 50%, transparent);
+    /* Translucent overlay material for floating chrome (toasts): read with --glass-blur behind it. */
+    --material-overlay-blur: light-dark(oklch(1 0 0 / 0.7), oklch(0.32 0.005 255 / 0.8));
+
+    /* Every text-entry control (field, search, OTP, number, date and select triggers) is one sunken fill, no edge.
+       Focus draws a 2px accent ring; invalid swaps it for danger. */
+    /* Light: a pale well (about #e7e8e9 on bg, #f2f2f2 on surface), lighter than --color-fill so a field never
+       matches a disabled control. Dark: about 1.35:1 on bg and 1.4:1 on surface. */
+    --color-field: light-dark(oklch(0.25 0.01 255 / 0.06), oklch(0.85 0.006 255 / 0.15));
+    --color-field-hover: light-dark(oklch(0.25 0.01 255 / 0.09), oklch(0.85 0.006 255 / 0.2));
+    --field-ring-width: 2px;
+
+    /* Selected rows, today marker, active list item: a tinted accent wash, never the grey press fill. */
+    --color-selection: light-dark(color-mix(in oklab, var(--accent-9) 12%, transparent), color-mix(in oklab, var(--accent-9) 40%, transparent));
+    /* Dark: white on the stronger tint; accent text on accent tint blurs together there. */
+    --color-selection-text: light-dark(var(--color-accent-text), var(--color-fg));
+
+    /* Raised thumb for segmented controls, tabs and sliders: white in light, one lifted grey in dark. */
+    --color-thumb: light-dark(oklch(1 0 0), oklch(0.38 0.005 255));
+    /* Hairline, a tight contact shadow and a soft lift: a thumb reads as a physical knob, not a flat disc.
+       Dark drops the hairline: the fill step alone separates the thumb, so no edge reads as a stroke. */
+    --shadow-thumb: 0 0 0 0.5px light-dark(oklch(0 0 0 / 0.04), oklch(0 0 0 / 0)), 0 3px 1px light-dark(oklch(0 0 0 / 0.06), oklch(0 0 0 / 0.15)), 0 3px 8px light-dark(oklch(0 0 0 / 0.15), oklch(0 0 0 / 0.3));
+    /* Switch off track: a fill, not a border tone, so disabled (opacity) never turns muddy. */
+    --color-switch-off: light-dark(var(--neutral-5), oklch(0.38 0.005 255));
+
+    --color-fg: var(--neutral-12);
+    /* Dark secondary text sits near 70% white like system labels; the .80 ramp step read as primary. */
+    --color-fg-muted: light-dark(var(--neutral-11), oklch(0.74 0.006 255));
+    --color-fg-subtle: var(--neutral-10);
+    /* Disabled labels and marks: a step below subtle so a disabled action never matches an enabled one. */
+    --color-fg-disabled: light-dark(var(--neutral-9), oklch(0.52 0.008 255));
+
+    /* Hairlines: separators between rows and around popups only, never around a control. */
+    --color-border: light-dark(var(--neutral-6), oklch(0.4 0.007 255));
+    --color-separator: light-dark(oklch(0.3 0.01 255 / 0.12), oklch(1 0 0 / 0.1));
+    --color-border-strong: var(--neutral-8);
+    /* Borders that identify a control (input edge, checkbox) need 3:1 against the surface. */
+    --color-border-control: var(--neutral-9);
+
+    --color-accent: var(--accent-9);
+    --color-accent-hover: var(--accent-10);
+    --color-accent-fg: oklch(1 0 0);
+    --color-accent-soft: var(--accent-3);
+    --color-accent-text: var(--accent-11);
+    --color-focus-ring: var(--accent-9);
+
+    --color-danger: var(--danger-9);
+    --color-danger-hover: var(--danger-10);
+    --color-danger-fg: oklch(1 0 0);
+    --color-danger-soft: var(--danger-3);
+    --color-danger-text: var(--danger-11);
+
+    --color-success: var(--success-9);
+    --color-success-hover: var(--success-10);
+    --color-success-fg: oklch(1 0 0);
+    --color-success-soft: var(--success-3);
+    --color-success-text: var(--success-11);
+
+    --color-warning: var(--warning-9);
+    --color-warning-hover: var(--warning-10);
+    --color-warning-fg: oklch(0.24 0.05 78);
+    --color-warning-soft: light-dark(var(--warning-3), oklch(0.29 0.06 70));
+    --color-warning-text: var(--warning-11);
+
+    --color-overlay: light-dark(oklch(0.2 0.01 255 / 0.4), oklch(0.05 0 0 / 0.7));
+    /* Behind the scaled-back page while a sheet is open: near black in both themes (dark fg would paint white corners). */
+    --color-indent-backdrop: light-dark(var(--color-fg), oklch(0.08 0 0));
+
+    /* ── Type: fluid between 360px and 1440px viewports ── */
+    --text-xs: 0.75rem;
+    --text-sm: 0.875rem;
+    --text-base: 1rem;
+    --text-lg: clamp(1.125rem, 1.0833rem + 0.1852vw, 1.25rem);
+    --text-xl: clamp(1.25rem, 1.1458rem + 0.463vw, 1.5625rem);
+    --text-2xl: clamp(1.5rem, 1.3542rem + 0.6481vw, 1.9375rem);
+    --text-3xl: clamp(1.8125rem, 1.6042rem + 0.9259vw, 2.4375rem);
+    --text-4xl: clamp(2.1875rem, 1.8958rem + 1.2963vw, 3.0625rem);
+    --leading-tight: 1.2;
+    --leading-snug: 1.35;
+    --leading-normal: 1.5;
+    --tracking-tight: -0.01em;
+    --font-weight-regular: 400;
+    --font-weight-medium: 500;
+    --font-weight-semibold: 600;
+
+    /* ── Spacing: 4px base ── */
+    --space-0: 0;
+    --space-1: 0.25rem;
+    --space-2: 0.5rem;
+    --space-3: 0.75rem;
+    --space-4: 1rem;
+    --space-5: 1.25rem;
+    --space-6: 1.5rem;
+    --space-8: 2rem;
+    --space-10: 2.5rem;
+    --space-12: 3rem;
+    --space-16: 4rem;
+    --space-20: 5rem;
+    --space-24: 6rem;
+
+    /* ── Elevation ── */
+    /* Light: a 1px contact ring plus a tight, negatively spread key shadow per step, so elevation reads crisp,
+       not as haze (key offset/blur: sm 1/2, md 3/8, lg 6/16, overlay 12/32). Dark: shadows barely read, so
+       each step sits on a lighter surface and md and up add a top highlight and rim; overlay gets the strongest rim. */
+    --shadow-color: light-dark(oklch(0.25 0.01 255 / 0.08), oklch(0 0 0 / 0.5));
+    --shadow-ring: 0 0 0 1px light-dark(oklch(0.25 0.01 255 / 0.06), oklch(1 0 0 / 0.06));
+    --shadow-edge: inset 0 1px 0 light-dark(oklch(1 0 0 / 0), oklch(1 0 0 / 0.07)), var(--shadow-ring);
+    --shadow-sm: inset 0 1px 0 light-dark(oklch(1 0 0 / 0), oklch(1 0 0 / 0.03)), var(--shadow-ring), 0 1px 2px var(--shadow-color);
+    /* Drop-only elevation without the 1px spread ring, for squircle-clipped glass cards that draw their own SVG outline. */
+    --shadow-md-drop: 0 1px 1px light-dark(oklch(0.25 0.01 255 / 0.06), oklch(0 0 0 / 0.4)), 0 3px 8px -2px light-dark(oklch(0.25 0.01 255 / 0.14), oklch(0 0 0 / 0.5));
+    --shadow-md: var(--shadow-edge), var(--shadow-md-drop);
+    --shadow-lg: var(--shadow-edge), 0 1px 2px light-dark(oklch(0.25 0.01 255 / 0.07), oklch(0 0 0 / 0.45)), 0 6px 16px -4px light-dark(oklch(0.25 0.01 255 / 0.18), oklch(0 0 0 / 0.55));
+    --shadow-overlay: inset 0 1px 0 light-dark(oklch(1 0 0 / 0), oklch(1 0 0 / 0.12)), 0 0 0 1px light-dark(oklch(0.25 0.01 255 / 0.07), oklch(1 0 0 / 0.1)), 0 2px 4px light-dark(oklch(0.25 0.01 255 / 0.06), oklch(0 0 0 / 0.45)), 0 12px 32px -8px light-dark(oklch(0.25 0.01 255 / 0.22), oklch(0 0 0 / 0.6));
+
+    /* ── Glass: the tint flips with the theme; base/theme.css builds the glass surfaces from these ── */
+    /* Dark glass needs a real tint: a faint white over a saturated backdrop lets the color through and text loses contrast. */
+    --glass-fill: light-dark(oklch(1 0 0 / 0.62), oklch(0.25 0.01 265 / 0.55));
+    --glass-fill-hover: light-dark(oklch(1 0 0 / 0.75), oklch(0.29 0.01 265 / 0.62));
+    --glass-edge: light-dark(oklch(0.25 0.01 255 / 0.1), oklch(1 0 0 / 0.14));
+    --glass-highlight: light-dark(oklch(1 0 0 / 0.7), oklch(1 0 0 / 0.18));
+    --glass-blur: blur(24px) saturate(180%);
+    --glass-blur-mobile: blur(18px) saturate(170%);
+
+    /* ── Stacking ── */
+    --z-base: 0;
+    --z-raised: 1;
+    --z-sticky: 100;
+    --z-nav: 200;
+    --z-overlay: 300;
+    --z-modal: 400;
+    --z-popover: 500;
+    --z-toast: 600;
+    --z-tooltip: 700;
+
+    /* ── Layout. Names follow Tailwind v4 theme namespaces so a Tailwind app can map them one to one. ── */
+    --breakpoint-sm: 40rem;
+    --breakpoint-md: 48rem;
+    --breakpoint-lg: 64rem;
+    --breakpoint-xl: 80rem;
+    --breakpoint-2xl: 96rem;
+    --breakpoint-3xl: 120rem;
+    --measure: 70ch;
+    --shell-max: 85rem;
+
+    /* ── Motion (CSS side of src/animations/motion.ts) ── */
+    --duration-fast: 100ms;
+    --duration-base: 200ms;
+    --duration-slow: 300ms;
+    --duration-slower: 500ms;
+    --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+    /* Sampled from the default spring (visualDuration 0.3, bounce 0.15); pair with --duration-spring. */
+    --ease-spring: linear(0, 0.1157, 0.3366, 0.5536, 0.7259, 0.8465, 0.9234, 0.9681, 0.9916, 1.0023, 1.0059, 1.0061, 1.005, 1.0035, 1.0023, 1.0014, 1.0007, 1);
+    --duration-spring: 550ms;
+}
+
+/* Dark glass blurs harder and saturates less, so the tint above stays even over vivid content.
+   Blur is not a color, so light-dark() cannot pick it; both theme routes set it. */
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme='light']) { --glass-blur: blur(28px) saturate(160%); }
+}
+[data-theme='dark'] { --glass-blur: blur(28px) saturate(160%); }

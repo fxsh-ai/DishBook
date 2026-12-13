@@ -1,0 +1,154 @@
+import type { Dish, NearbyResponse, Restaurant, RestaurantsResponse } from './types';
+
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, {
+    credentials: 'same-origin',
+    ...init,
+  });
+
+  let payload: unknown;
+  try {
+    payload = await res.json();
+  } catch {
+    payload = null;
+  }
+
+  if (!res.ok) {
+    const msg =
+      typeof payload === 'object' && payload !== null && 'error' in payload && typeof payload.error === 'string'
+        ? payload.error
+        : `Request failed (${res.status})`;
+    throw new ApiError(msg, res.status);
+  }
+
+  return payload as T;
+}
+
+export function fetchSession(): Promise<{ authenticated: boolean; configured: boolean }> {
+  return requestJson('/api/auth/session');
+}
+
+export function loginWithPasscode(passcode: string): Promise<{ authenticated: boolean }> {
+  return requestJson('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ passcode }),
+  });
+}
+
+export function logoutFamily(): Promise<{ authenticated: boolean }> {
+  return requestJson('/api/auth/logout', { method: 'POST' });
+}
+
+export function fetchRestaurants(params?: {
+  q?: string;
+  area?: string;
+  sort?: 'recent' | 'rating';
+  minRating?: number;
+}): Promise<RestaurantsResponse> {
+  const search = new URLSearchParams();
+  if (params?.q) search.set('q', params.q);
+  if (params?.area) search.set('area', params.area);
+  if (params?.sort) search.set('sort', params.sort);
+  if (params?.minRating) search.set('minRating', String(params.minRating));
+  const qs = search.toString();
+  return requestJson(`/api/restaurants${qs ? `?${qs}` : ''}`);
+}
+
+export function fetchNearby(lat: number, lng: number): Promise<NearbyResponse> {
+  return requestJson(`/api/nearby?lat=${encodeURIComponent(String(lat))}&lng=${encodeURIComponent(String(lng))}`);
+}
+
+export interface CreateDishPayload {
+  restaurantId?: string;
+  restaurantName?: string;
+  restaurantArea?: string;
+  restaurantAddress?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+  externalPlaceId?: string | null;
+  name: string;
+  rating: number;
+  notes?: string | null;
+  loggedBy?: string | null;
+  eatenAt?: number;
+  photo?: Blob | null;
+}
+
+export function createDish(payload: CreateDishPayload): Promise<{ dish: Dish; restaurant: Restaurant }> {
+  const form = new FormData();
+  if (payload.restaurantId) form.set('restaurantId', payload.restaurantId);
+  if (payload.restaurantName) form.set('restaurantName', payload.restaurantName);
+  if (payload.restaurantArea) form.set('restaurantArea', payload.restaurantArea);
+  if (payload.restaurantAddress) form.set('restaurantAddress', payload.restaurantAddress);
+  if (typeof payload.lat === 'number') form.set('lat', String(payload.lat));
+  if (typeof payload.lng === 'number') form.set('lng', String(payload.lng));
+  if (payload.externalPlaceId) form.set('externalPlaceId', payload.externalPlaceId);
+  form.set('name', payload.name);
+  form.set('rating', String(payload.rating));
+  if (payload.notes) form.set('notes', payload.notes);
+  if (payload.loggedBy) form.set('loggedBy', payload.loggedBy);
+  if (payload.eatenAt) form.set('eatenAt', String(payload.eatenAt));
+  if (payload.photo) form.set('photo', payload.photo, 'dish.jpg');
+
+  return requestJson('/api/dishes', {
+    method: 'POST',
+    body: form,
+  });
+}
+
+export interface UpdateDishPayload {
+  name?: string;
+  rating?: number;
+  notes?: string | null;
+  loggedBy?: string | null;
+  photo?: Blob | null;
+  removePhoto?: boolean;
+}
+
+export function updateDish(id: string, payload: UpdateDishPayload): Promise<{ dish: Dish }> {
+  if (payload.photo) {
+    const form = new FormData();
+    if (payload.name !== undefined) form.set('name', payload.name);
+    if (payload.rating !== undefined) form.set('rating', String(payload.rating));
+    if (payload.notes !== undefined) form.set('notes', payload.notes ?? '');
+    if (payload.loggedBy !== undefined) form.set('loggedBy', payload.loggedBy ?? '');
+    form.set('photo', payload.photo, 'dish.jpg');
+    return requestJson(`/api/dishes/${encodeURIComponent(id)}`, { method: 'PATCH', body: form });
+  }
+
+  return requestJson(`/api/dishes/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteDish(id: string): Promise<{ deleted: boolean; id: string }> {
+  return requestJson(`/api/dishes/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export function updateRestaurant(
+  id: string,
+  payload: { name?: string; area?: string; address?: string | null },
+): Promise<{ restaurant: Restaurant }> {
+  return requestJson(`/api/restaurants/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteRestaurant(id: string): Promise<{ deleted: boolean; id: string }> {
+  return requestJson(`/api/restaurants/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}

@@ -1,0 +1,273 @@
+/* Navigation and disclosure: Tabs (inline + bottom bar) and Accordion. Behavior comes from Base UI;
+ * these rules only paint it. Spatial moves (indicator, panel height) may bounce; color and opacity never do. */
+
+:root {
+    /* Spring sampled at bounce ~0.25 (about 3% overshoot), 600ms. Used only for spatial size/position. */
+    --kit-ease-bounce: linear(0, 0.0579, 0.1906, 0.3519, 0.5126, 0.6559, 0.774, 0.8654, 0.9317, 0.9768, 1.005, 1.0206, 1.0273, 1.0282, 1.0258, 1.0216, 1.017, 1.0125, 1.0087, 1.0056, 1.0032, 1.0015, 1.0004, 0.9997, 1);
+    --kit-duration-bounce: 600ms;
+    /* One segmented language for Tabs and SegmentedToggle: tinted track, raised thumb inset 3px with a nested radius. */
+    --kit-segment-inset: 3px;
+    --kit-segment-track: var(--color-field);
+    --kit-segment-thumb: var(--color-thumb);
+    --kit-segment-thumb-shadow: var(--shadow-thumb);
+}
+
+/* ── Tabs ─────────────────────────────────────────────────────────────── */
+
+.kit-tabs {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-inline-size: 0;
+}
+
+.kit-tabs__list {
+    position: relative;
+    display: flex;
+    gap: 0;
+    padding: var(--kit-segment-inset);
+    border-radius: var(--r-control);
+    background: var(--kit-segment-track);
+    /* Full width with equal segments, matching SegmentedToggle; many tabs scroll instead of squeezing. */
+    inline-size: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.kit-tabs__tab {
+    position: relative;
+    z-index: 1;
+    flex: 1 1 0;
+    min-inline-size: max-content;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    /* 38px segment + 3px inset each side keeps the whole track at a 44px touch target. */
+    min-block-size: 38px;
+    padding-inline: var(--space-4);
+    border: 0;
+    border-radius: calc(var(--r-control) - var(--kit-segment-inset));
+    background: transparent;
+    color: var(--color-fg-muted);
+    font: inherit;
+    font-size: var(--text-sm);
+    line-height: 1.25rem;
+    font-weight: var(--font-weight-medium);
+    white-space: nowrap;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition: color var(--duration-base) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .kit-tabs__tab:not([data-active]):hover { color: var(--color-fg); }
+}
+
+.kit-tabs__tab[data-active] { color: var(--color-fg); font-weight: var(--font-weight-semibold); }
+
+/* Reserve the semibold width so the active weight change never shifts neighbouring tabs. */
+.kit-tabs__label { display: inline-grid; }
+.kit-tabs__label::after {
+    content: attr(data-label);
+    font-weight: var(--font-weight-semibold);
+    block-size: 0;
+    overflow: hidden;
+    visibility: hidden;
+}
+.kit-tabs__tab[data-disabled] { opacity: 0.45; cursor: default; }
+.kit-tabs__tab:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+
+.kit-tabs__indicator {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    z-index: 0;
+    inline-size: var(--active-tab-width);
+    block-size: var(--active-tab-height);
+    translate: var(--active-tab-left) var(--active-tab-top);
+    border-radius: calc(var(--r-control) - var(--kit-segment-inset));
+    background: var(--kit-segment-thumb);
+    box-shadow: var(--kit-segment-thumb-shadow);
+    transition:
+        translate var(--kit-duration-bounce) var(--kit-ease-bounce),
+        inline-size var(--kit-duration-bounce) var(--kit-ease-bounce);
+}
+
+.kit-tabs__panel {
+    min-inline-size: 0;
+    transition: opacity var(--duration-slow) var(--ease-out);
+}
+
+@starting-style {
+    .kit-tabs__panel { opacity: 0; }
+}
+
+.kit-tabs__panel:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 4px; border-radius: var(--r-control); }
+
+/* Bottom tab bar: icon over label, full width, sits on the safe area. */
+.kit-tabs--bar { gap: 0; }
+.kit-tabs--bar .kit-tabs__list {
+    inline-size: 100%;
+    gap: 0;
+    padding: var(--space-2) var(--space-2) max(var(--space-3), env(safe-area-inset-bottom, 0px));
+    border-radius: 0;
+    background: transparent;
+    overflow: visible;
+}
+
+.kit-tabs--bar .kit-tabs__tab {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-block-size: 52px;
+    padding-inline: var(--space-1);
+    font-size: var(--text-xs);
+    border-radius: var(--r-tile);
+}
+
+.kit-tabs--bar .kit-tabs__tab[data-active] { color: var(--color-accent-text); font-weight: var(--font-weight-medium); }
+.kit-tabs--bar .kit-tabs__label::after { content: none; }
+.kit-tabs--bar .kit-tabs__label { display: block; max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+/* A neutral plate behind the active tab, as on iOS; the accent lives in the icon and label so it keeps
+ * contrast on dark glass (an accent-tinted plate goes navy on near-black). */
+.kit-tabs--bar .kit-tabs__indicator {
+    border-radius: var(--r-tile);
+    background: var(--kit-segment-track);
+    box-shadow: none;
+}
+
+.kit-tabs--bar .kit-tabs__nav {
+    order: 1;
+    position: relative;
+    background: var(--glass-fill);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    border-block-start: 1px solid var(--glass-edge);
+}
+
+/* ── Accordion ────────────────────────────────────────────────────────── */
+
+.kit-accordion {
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--r-card);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-sm);
+    overflow: clip;
+}
+
+.kit-accordion__item { position: relative; }
+/* Inset hairline between items, matching ListGroup and SwipeRow (16px leading inset, flush trailing edge). */
+.kit-accordion__item + .kit-accordion__item::before {
+    content: '';
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: var(--space-4);
+    inset-inline-end: 0;
+    block-size: 1px;
+    background: var(--color-separator);
+    pointer-events: none;
+}
+.kit-accordion__header { margin: 0; font: inherit; }
+
+.kit-accordion__trigger {
+    display: flex;
+    inline-size: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-block-size: 52px;
+    padding: var(--space-3) var(--space-4);
+    border: 0;
+    background: transparent;
+    color: var(--color-fg);
+    font: inherit;
+    font-weight: var(--font-weight-medium);
+    text-align: start;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: background-color var(--duration-base) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .kit-accordion__trigger:hover { background: var(--color-fill); }
+}
+
+.kit-accordion__trigger:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: -2px; }
+
+/* SegmentedToggle options: the ring is drawn on a layer above the thumb (2) and active text (3),
+   so focus on the selected option stays visible. */
+/* Transparent, not none: forced-colors mode repaints it, so the ring survives high contrast. */
+.toggle-tab-btn:focus-visible { outline: 2px solid transparent; }
+.toggle-tab-btn:focus-visible::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    border-radius: inherit;
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: -2px;
+    pointer-events: none;
+}
+
+.kit-accordion__caret {
+    flex: none;
+    color: var(--color-fg-muted);
+    transition: rotate var(--duration-slow) var(--ease-out);
+}
+
+.kit-accordion__trigger[data-panel-open] .kit-accordion__caret { rotate: 180deg; }
+
+.kit-accordion__panel {
+    block-size: var(--accordion-panel-height);
+    overflow: hidden;
+    transition: block-size var(--kit-duration-bounce) var(--kit-ease-bounce);
+}
+
+/* Collapsible shares the accordion panel motion; Base UI names its height variable after the part. */
+.kit-collapsible {
+    block-size: var(--collapsible-panel-height);
+    overflow: hidden;
+    transition: block-size var(--kit-duration-bounce) var(--kit-ease-bounce);
+}
+
+:is(.kit-accordion__panel, .kit-collapsible)[data-starting-style],
+:is(.kit-accordion__panel, .kit-collapsible)[data-ending-style] { block-size: 0; }
+
+/* Closing settles without bounce and faster than opening. */
+:is(.kit-accordion__panel, .kit-collapsible)[data-ending-style] { transition-duration: var(--duration-base); transition-timing-function: var(--ease-out); }
+
+.kit-accordion__body {
+    padding: 0 var(--space-4) var(--space-4);
+    color: var(--color-fg-muted);
+    text-wrap: pretty;
+    transition:
+        translate var(--duration-slower) var(--ease-out),
+        opacity var(--duration-slow) var(--ease-out);
+}
+
+.kit-collapsible__body {
+    transition:
+        translate var(--duration-slower) var(--ease-out),
+        opacity var(--duration-slow) var(--ease-out);
+}
+
+:is(.kit-accordion__panel, .kit-collapsible)[data-starting-style] > :is(.kit-accordion__body, .kit-collapsible__body),
+:is(.kit-accordion__panel, .kit-collapsible)[data-ending-style] > :is(.kit-accordion__body, .kit-collapsible__body) { translate: 0 -8px; opacity: 0; }
+
+/* A body holding glass never fades: an opacity layer would become the glass backdrop root. */
+:is(.kit-accordion__panel, .kit-collapsible)[data-glass][data-starting-style] > :is(.kit-accordion__body, .kit-collapsible__body),
+:is(.kit-accordion__panel, .kit-collapsible)[data-glass][data-ending-style] > :is(.kit-accordion__body, .kit-collapsible__body) { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+    .kit-tabs__indicator { transition: none; }
+    .kit-accordion__panel, .kit-collapsible { transition: none; }
+    .kit-accordion__caret { transition: none; }
+    .kit-accordion__body, .kit-collapsible__body { transition: opacity var(--duration-base) var(--ease-out); }
+    :is(.kit-accordion__panel, .kit-collapsible)[data-starting-style] > :is(.kit-accordion__body, .kit-collapsible__body),
+    :is(.kit-accordion__panel, .kit-collapsible)[data-ending-style] > :is(.kit-accordion__body, .kit-collapsible__body) { translate: none; }
+}

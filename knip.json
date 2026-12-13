@@ -1,0 +1,21 @@
+{
+  "$schema": "https://unpkg.com/knip@latest/schema.json",
+  "entry": [
+    "src/components/**/*.{ts,tsx}",
+    "src/utils/**/*.{ts,tsx}",
+    "src/hooks/**/*.{ts,tsx}",
+    "src/__tests__/**/*.{ts,tsx}",
+    "e2e/**/*.ts",
+    "scripts/*.mjs"
+  ],
+  "project": ["src/**/*.{ts,tsx}", "e2e/**/*.ts", "scripts/*.mjs"],
+  "ignore": ["src/styles/colors.ts"],
+  "ignoreDependencies": [
+    "@tailwindcss/postcss",
+    "tailwindcss",
+    "clsx",
+    "tailwind-merge",
+    "@testing-library/user-event"
+  ],
+  "rules": { "duplicates": "off" }
+}
