@@ -65,6 +65,7 @@
 html,
 body {
   overscroll-behavior-y: auto;
+  background: var(--color-bg);
 }
 
 body {
@@ -428,7 +429,8 @@ body {
   padding: 2px var(--space-2);
 }
 
-/* Docked bottom quick-log action */
+/* Docked bottom quick-log action with a soft bottom fade into the page canvas so Safari's
+   floating bottom URL bar area stays consistent before and after opening pages. */
 .dl-dock {
   position: fixed;
   left: 0;
@@ -437,7 +439,13 @@ body {
   z-index: var(--z-sticky, 20);
   display: flex;
   justify-content: center;
-  padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+  padding: var(--space-5) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(
+    to top,
+    var(--color-bg) 0%,
+    color-mix(in oklch, var(--color-bg) 88%, transparent) 42%,
+    transparent 100%
+  );
   pointer-events: none;
 }
 
