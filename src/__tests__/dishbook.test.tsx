@@ -237,8 +237,9 @@ describe('DishbookApp end-to-end UI flows', () => {
     expect(await screen.findByText('Raku')).toBeInTheDocument();
     expect(screen.getByText('Nan Xiang')).toBeInTheDocument();
 
-    // Filter by Flushing area chip
-    await user.click(screen.getByRole('button', { name: 'Flushing (1)' }));
+    // Switch to City filter mode and filter by Flushing
+    await user.click(screen.getByRole('button', { name: 'City' }));
+    await user.click(await screen.findByRole('button', { name: 'Flushing (1)' }));
     await waitFor(() => {
       expect(screen.queryByText('Raku')).not.toBeInTheDocument();
     });

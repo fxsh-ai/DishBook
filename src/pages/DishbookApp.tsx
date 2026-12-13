@@ -15,21 +15,22 @@ import { Drawer } from '../components/overlays/Drawer';
 import { Toast } from '../components/overlays/Toast';
 import { ApiError, fetchRestaurants, fetchSession, logoutFamily } from '../domain/api';
 import {
+  DRIVE_RADIUS_OPTIONS,
+  formatDriveEstimate,
   formatShortDate,
   getRatingDefinition,
+  haversineMeters,
   type AreaSummary,
-  type Dish,
+  type DriveRadiusOption,
   type RestaurantWithDishes,
 } from '../domain/types';
-import { Camera, ForkKnife, IconProvider, MapPin, Plus, SignOut } from '../icons';
-import { EditDishDrawer } from './EditDishDrawer';
+import { Camera, ForkKnife, IconProvider, MapPin, Plus, SignOut, Target } from '../icons';
 import { PasscodeGate } from './PasscodeGate';
 import { QuickLogDrawer } from './QuickLogDrawer';
 import { RestaurantDetailView } from './RestaurantDetailView';
 
-type BrowseMode = 'places' | 'dishes';
+type LocationFilterMode = 'all' | 'city' | 'nearby';
 type SortMode = 'recent' | 'rating';
-type RatingFilter = 'all' | '5' | '4';
 
 function DishbookShell() {
   const [authState, setAuthState] = useState<'loading' | 'locked' | 'unconfigured' | 'ready'>('loading');
@@ -40,23 +41,23 @@ function DishbookShell() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [query, setQuery] = useState('');
-  const [selectedArea, setSelectedArea] = useState<string>('');
-  const [browseMode, setBrowseMode] = useState<BrowseMode>('places');
+  const [locationMode, setLocationMode] = useState<LocationFilterMode>('all');
+  const [selectedCity, setSelectedCity] = useState<string>('');
+  const [driveRadius, setDriveRadius] = useState<DriveRadiusOption['value']>('10');
+  const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
   const [sortMode, setSortMode] = useState<SortMode>('recent');
-  const [ratingFilter, setRatingFilter] = useState<RatingFilter>('all');
 
   const [activeRestaurantId, setActiveRestaurantId] = useState<string | null>(null);
   const [quickLogOpen, setQuickLogOpen] = useState(false);
   const [quickLogLocked, setQuickLogLocked] = useState<RestaurantWithDishes | null>(null);
-  const [editingDishContext, setEditingDishContext] = useState<{ dish: Dish; restaurantName: string } | null>(null);
 
   const loadData = useCallback(async () => {
     setLoadingList(true);
     setLoadError(null);
     try {
-      const res = await fetchRestaurants({
-        sort: sortMode,
-      });
+      const res = await fetchRestaurants({ sort: sortMode });
       setRestaurants(res.restaurants);
       setAreas(res.areas);
       setTotalDishes(res.totalDishes);
@@ -102,27 +103,59 @@ function DishbookShell() {
     }
   }, [authState, loadData]);
 
+  const requestNearMeCoords = useCallback(() => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setLocationError('Location is not available in this browser.');
+      return;
+    }
+    setLocating(true);
+    setLocationError(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setUserCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        setLocating(false);
+      },
+      () => {
+        setLocating(false);
+        setLocationError('Allow location access to filter by drive distance.');
+      },
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 120_000 },
+    );
+  }, []);
+
+  function handleLocationModeChange(next: LocationFilterMode) {
+    setLocationMode(next);
+    if (next === 'nearby' && !userCoords) {
+      requestNearMeCoords();
+    }
+  }
+
   const filteredRestaurants = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const minRating = ratingFilter === '5' ? 5 : ratingFilter === '4' ? 4 : 0;
+    const radiusObj = DRIVE_RADIUS_OPTIONS.find((d) => d.value === driveRadius) ?? DRIVE_RADIUS_OPTIONS[1]!;
 
-    let list = restaurants;
-    if (selectedArea) {
-      list = list.filter((r) => r.area.toLowerCase() === selectedArea.toLowerCase());
-    }
+    let list = restaurants.map((r) => ({
+      place: r,
+      distanceMeters:
+        userCoords && typeof r.lat === 'number' && typeof r.lng === 'number'
+          ? haversineMeters(userCoords.lat, userCoords.lng, r.lat, r.lng)
+          : null,
+    }));
 
-    if (minRating > 0) {
+    if (locationMode === 'city' && selectedCity) {
+      list = list.filter((item) => item.place.area.toLowerCase() === selectedCity.toLowerCase());
+    } else if (locationMode === 'nearby' && userCoords) {
       list = list
-        .map((r) => ({ ...r, dishes: r.dishes.filter((d) => d.rating >= minRating) }))
-        .filter((r) => r.dishes.length > 0);
+        .filter((item) => item.distanceMeters !== null && item.distanceMeters <= radiusObj.maxMeters)
+        .sort((a, b) => (a.distanceMeters ?? Infinity) - (b.distanceMeters ?? Infinity));
     }
 
     if (q) {
-      list = list.filter((r) => {
-        if (r.name.toLowerCase().includes(q)) return true;
-        if (r.area.toLowerCase().includes(q)) return true;
-        if (r.address && r.address.toLowerCase().includes(q)) return true;
-        return r.dishes.some(
+      list = list.filter(({ place }) => {
+        if (place.name.toLowerCase().includes(q)) return true;
+        if (place.area.toLowerCase().includes(q)) return true;
+        if (place.address && place.address.toLowerCase().includes(q)) return true;
+        return place.dishes.some(
           (d) =>
             d.name.toLowerCase().includes(q) ||
             (d.notes && d.notes.toLowerCase().includes(q)),
@@ -131,33 +164,9 @@ function DishbookShell() {
     }
 
     return list;
-  }, [restaurants, selectedArea, query, ratingFilter]);
+  }, [restaurants, locationMode, selectedCity, driveRadius, userCoords, query]);
 
-  const flatDishes = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const rows: Array<{ dish: Dish; restaurant: RestaurantWithDishes }> = [];
-    for (const r of filteredRestaurants) {
-      for (const dish of r.dishes) {
-        if (
-          !q ||
-          r.name.toLowerCase().includes(q) ||
-          r.area.toLowerCase().includes(q) ||
-          dish.name.toLowerCase().includes(q) ||
-          (dish.notes && dish.notes.toLowerCase().includes(q))
-        ) {
-          rows.push({ dish, restaurant: r });
-        }
-      }
-    }
-    if (sortMode === 'rating') {
-      rows.sort((a, b) => b.dish.rating - a.dish.rating || b.dish.eatenAt - a.dish.eatenAt);
-    } else {
-      rows.sort((a, b) => b.dish.eatenAt - a.dish.eatenAt);
-    }
-    return rows;
-  }, [filteredRestaurants, query, sortMode]);
-
-  const areaOptions = useMemo(() => {
+  const cityOptions = useMemo(() => {
     return [
       { value: '__all__', label: `All (${restaurants.length})` },
       ...areas.map((a) => ({ value: a.area, label: `${a.area} (${a.restaurantCount})` })),
@@ -236,37 +245,23 @@ function DishbookShell() {
                   />
                 </header>
 
-                <section className="dl-controls" aria-label="Search and filters">
+                <section className="dl-controls" aria-label="Search and location filters">
                   <SearchInput
                     value={query}
                     onChange={setQuery}
-                    label="Search restaurant, area, or dish"
+                    label="Search restaurant, city, or dish"
                   />
-
-                  {areas.length > 0 && (
-                    <div className="dl-area-strip">
-                      <FilterChipGroup
-                        label="Filter by area"
-                        options={areaOptions}
-                        value={[selectedArea || '__all__']}
-                        onValueChange={(next) => {
-                          const picked = next[0];
-                          if (!picked || picked === '__all__') setSelectedArea('');
-                          else setSelectedArea(picked);
-                        }}
-                      />
-                    </div>
-                  )}
 
                   <div className="dl-toolbar-row">
                     <div className="dl-toolbar-grow">
-                      <SegmentedToggle<BrowseMode>
-                        ariaLabel="View mode"
-                        value={browseMode}
-                        onChange={setBrowseMode}
+                      <SegmentedToggle<LocationFilterMode>
+                        ariaLabel="Filter by location"
+                        value={locationMode}
+                        onChange={handleLocationModeChange}
                         options={[
-                          { value: 'places', label: 'Places', icon: MapPin },
-                          { value: 'dishes', label: 'Dishes', icon: ForkKnife },
+                          { value: 'all', label: 'All' },
+                          { value: 'city', label: 'City', icon: MapPin },
+                          { value: 'nearby', label: 'Near me', icon: Target },
                         ]}
                       />
                     </div>
@@ -279,17 +274,43 @@ function DishbookShell() {
                     </Button>
                   </div>
 
-                  {browseMode === 'dishes' && (
-                    <FilterChipGroup<RatingFilter>
-                      label="Filter by dish rating"
-                      options={[
-                        { value: 'all', label: 'All ratings' },
-                        { value: '5', label: '5 Get again' },
-                        { value: '4', label: '4+ Good' },
-                      ]}
-                      value={[ratingFilter]}
-                      onValueChange={(next) => setRatingFilter(next[0] ?? 'all')}
-                    />
+                  {locationMode === 'city' && areas.length > 0 && (
+                    <div className="dl-area-strip">
+                      <FilterChipGroup
+                        label="Filter by city"
+                        options={cityOptions}
+                        value={[selectedCity || '__all__']}
+                        onValueChange={(next) => {
+                          const picked = next[0];
+                          if (!picked || picked === '__all__') setSelectedCity('');
+                          else setSelectedCity(picked);
+                        }}
+                      />
+                    </div>
+                  )}
+
+                  {locationMode === 'nearby' && (
+                    <div className="dl-nearby-controls">
+                      <div className="dl-area-strip">
+                        <FilterChipGroup<DriveRadiusOption['value']>
+                          label="Maximum drive time"
+                          options={DRIVE_RADIUS_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+                          value={[driveRadius]}
+                          onValueChange={(next) => {
+                            if (next[0]) setDriveRadius(next[0]);
+                          }}
+                        />
+                      </div>
+                      {locating && <span className="dl-dish-sub">Getting your location...</span>}
+                      {locationError && (
+                        <div className="dl-row-between">
+                          <span className="dl-dish-sub">{locationError}</span>
+                          <Button variant="ghost" size="sm" onClick={requestNearMeCoords}>
+                            Retry
+                          </Button>
+                        </div>
+                      )}
+                    </div>
                   )}
                 </section>
 
@@ -300,149 +321,117 @@ function DishbookShell() {
                     <Skeleton shape="block" />
                     <Skeleton shape="block" />
                   </div>
-                ) : browseMode === 'places' ? (
-                  filteredRestaurants.length === 0 ? (
-                    <EmptyState
-                      icon={<ForkKnife size={28} />}
-                      title={restaurants.length === 0 ? 'No restaurants logged yet' : 'No matching places'}
-                      body={
-                        restaurants.length === 0
-                          ? 'Tap Log Dish below to snap your first plate and rate it 1 to 5.'
-                          : 'Try clearing your search or switching areas.'
-                      }
-                      action={
-                        restaurants.length === 0 ? (
-                          <Button
-                            variant="primary"
-                            icon={<Camera size={18} />}
-                            onClick={() => openQuickLog(null)}
-                          >
-                            Log first dish
-                          </Button>
-                        ) : (
-                          <Button
-                            variant="secondary"
-                            onClick={() => {
-                              setQuery('');
-                              setSelectedArea('');
-                              setRatingFilter('all');
-                            }}
-                          >
-                            Clear filters
-                          </Button>
-                        )
-                      }
-                    />
-                  ) : (
-                    <div className="dl-restaurant-list">
-                      {filteredRestaurants.map((place) => {
-                        const topDef = place.topRating ? getRatingDefinition(place.topRating) : null;
-                        const photoDishes = place.dishes.filter((d) => d.photoUrl).slice(0, 5);
-                        const highlightDishes = place.dishes.slice(0, 3);
-
-                        return (
-                          <PressableCard
-                            key={place.id}
-                            className="dl-restaurant-card"
-                            onClick={() => setActiveRestaurantId(place.id)}
-                          >
-                            <div className="dl-restaurant-head">
-                              <div className="dl-restaurant-info">
-                                <h2 className="dl-restaurant-name">{place.name}</h2>
-                                <div className="dl-restaurant-meta">
-                                  <Badge tone="accent">{place.area}</Badge>
-                                  <span>
-                                    {place.dishCount} {place.dishCount === 1 ? 'dish' : 'dishes'}
-                                  </span>
-                                  {place.lastEatenAt && <span>{formatShortDate(place.lastEatenAt)}</span>}
-                                </div>
-                              </div>
-                              {topDef && (
-                                <Badge tone={topDef.tone} variant="solid">
-                                  Best {place.topRating}/5
-                                </Badge>
-                              )}
-                            </div>
-
-                            {photoDishes.length > 0 && (
-                              <div className="dl-photo-strip">
-                                {photoDishes.map((dish) => {
-                                  const def = getRatingDefinition(dish.rating);
-                                  return (
-                                    <div key={dish.id} className="dl-photo-thumb">
-                                      <img
-                                        src={dish.photoUrl!}
-                                        alt={dish.name || 'Dish photo'}
-                                        loading="lazy"
-                                      />
-                                      <span className="dl-thumb-rating">
-                                        <Badge tone={def.tone} variant="solid">
-                                          {dish.rating}
-                                        </Badge>
-                                      </span>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            )}
-
-                            {highlightDishes.length > 0 && (
-                              <div className="dl-dish-pills">
-                                {highlightDishes.map((dish) => {
-                                  const def = getRatingDefinition(dish.rating);
-                                  return (
-                                    <Badge key={dish.id} tone={def.tone}>
-                                      {dish.rating} · {dish.name || 'Unnamed dish'}
-                                    </Badge>
-                                  );
-                                })}
-                              </div>
-                            )}
-                          </PressableCard>
-                        );
-                      })}
-                    </div>
-                  )
-                ) : flatDishes.length === 0 ? (
+                ) : filteredRestaurants.length === 0 ? (
                   <EmptyState
                     icon={<ForkKnife size={28} />}
-                    title="No dishes match"
-                    body="Try another search term, area, or rating filter."
+                    title={restaurants.length === 0 ? 'No restaurants logged yet' : 'No matching places'}
+                    body={
+                      restaurants.length === 0
+                        ? 'Tap Log Dish below to snap your first plate and rate it 1 to 5.'
+                        : locationMode === 'nearby'
+                          ? 'Try increasing the drive time or switching back to All.'
+                          : 'Try clearing your search or picking another city.'
+                    }
+                    action={
+                      restaurants.length === 0 ? (
+                        <Button
+                          variant="primary"
+                          icon={<Camera size={18} />}
+                          onClick={() => openQuickLog(null)}
+                        >
+                          Log first dish
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="secondary"
+                          onClick={() => {
+                            setQuery('');
+                            setLocationMode('all');
+                            setSelectedCity('');
+                          }}
+                        >
+                          Show all places
+                        </Button>
+                      )
+                    }
                   />
                 ) : (
-                  <div className="dl-dish-grid">
-                    {flatDishes.map(({ dish, restaurant }) => {
-                      const def = getRatingDefinition(dish.rating);
+                  <div className="dl-restaurant-list">
+                    {filteredRestaurants.map(({ place, distanceMeters }) => {
+                      const topDef = place.topRating ? getRatingDefinition(place.topRating) : null;
+                      const photoDishes = place.dishes.filter((d) => d.photoUrl).slice(0, 5);
+                      const highlightDishes = place.dishes.slice(0, 3);
+
                       return (
                         <PressableCard
-                          key={dish.id}
-                          className="dl-dish-tile"
-                          onClick={() =>
-                            setEditingDishContext({ dish, restaurantName: restaurant.name })
-                          }
+                          key={place.id}
+                          className="dl-restaurant-card"
+                          onClick={() => setActiveRestaurantId(place.id)}
                         >
-                          <div className="dl-dish-tile-media">
-                            {dish.photoUrl ? (
-                              <img
-                                src={dish.photoUrl}
-                                alt={dish.name || 'Dish photo'}
-                                loading="lazy"
-                              />
-                            ) : (
-                              <ForkKnife size={28} aria-hidden="true" />
-                            )}
-                            <span className="dl-thumb-rating">
-                              <Badge tone={def.tone} variant="solid">
-                                {dish.rating}
+                          <div className="dl-restaurant-head">
+                            <div className="dl-restaurant-info">
+                              <h2 className="dl-restaurant-name">{place.name}</h2>
+                              <div className="dl-restaurant-meta">
+                                <span>{place.area}</span>
+                                <span>·</span>
+                                <span>
+                                  {place.dishCount} {place.dishCount === 1 ? 'dish' : 'dishes'}
+                                </span>
+                                {distanceMeters !== null && (
+                                  <>
+                                    <span>·</span>
+                                    <span>{formatDriveEstimate(distanceMeters)}</span>
+                                  </>
+                                )}
+                                {distanceMeters === null && place.lastEatenAt && (
+                                  <>
+                                    <span>·</span>
+                                    <span>{formatShortDate(place.lastEatenAt)}</span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                            {topDef && (
+                              <Badge tone={topDef.tone} variant="soft">
+                                {place.topRating}/5
                               </Badge>
-                            </span>
+                            )}
                           </div>
-                          <div className="dl-dish-tile-body">
-                            <span className="dl-dish-name">{dish.name || 'Unnamed dish'}</span>
-                            <span className="dl-dish-sub">
-                              {restaurant.name} · {restaurant.area}
-                            </span>
-                          </div>
+
+                          {photoDishes.length > 0 && (
+                            <div className="dl-photo-strip">
+                              {photoDishes.map((dish) => {
+                                const def = getRatingDefinition(dish.rating);
+                                return (
+                                  <div key={dish.id} className="dl-photo-thumb">
+                                    <img
+                                      src={dish.photoUrl!}
+                                      alt={dish.name || 'Dish photo'}
+                                      loading="lazy"
+                                    />
+                                    <span className="dl-thumb-rating">
+                                      <Badge tone={def.tone} variant="soft">
+                                        {dish.rating}
+                                      </Badge>
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {highlightDishes.length > 0 && (
+                            <div className="dl-dish-pills">
+                              {highlightDishes.map((dish) => {
+                                const def = getRatingDefinition(dish.rating);
+                                return (
+                                  <Badge key={dish.id} tone={def.tone} variant="soft">
+                                    {dish.rating} · {dish.name || 'Unnamed dish'}
+                                  </Badge>
+                                );
+                              })}
+                            </div>
+                          )}
                         </PressableCard>
                       );
                     })}
@@ -477,16 +466,6 @@ function DishbookShell() {
         areas={areas}
         lockedRestaurant={quickLogLocked}
         onDishSaved={() => void loadData()}
-      />
-
-      <EditDishDrawer
-        dish={editingDishContext?.dish ?? null}
-        restaurantName={editingDishContext?.restaurantName ?? ''}
-        open={editingDishContext !== null}
-        onOpenChange={(next) => {
-          if (!next) setEditingDishContext(null);
-        }}
-        onUpdated={() => void loadData()}
       />
     </Drawer.Provider>
   );

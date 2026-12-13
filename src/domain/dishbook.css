@@ -339,46 +339,94 @@
   box-shadow: var(--shadow-lg);
 }
 
-/* Quick Log Drawer internals */
+/* Quick Log Drawer internals (compact, no-scroll on mobile) */
 .dl-log-form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-  padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+  gap: var(--space-3);
+  padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+}
+
+.dl-log-compact {
+  gap: var(--space-2);
 }
 
 .dl-restaurant-banner {
-  padding: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.dl-picker-compact {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.dl-suggestion-chips {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--space-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.dl-suggestion-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.dl-suggestion-chip {
+  flex-shrink: 0;
+  gap: var(--space-1);
+}
+
+.dl-inline-new-place {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.dl-photo-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.dl-photo-compact-bar {
+  padding: var(--space-2);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
 }
 
-.dl-picker-panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-3);
+.dl-photo-compact-thumb {
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: var(--radius-xs);
+  object-fit: cover;
+  display: block;
+  flex-shrink: 0;
 }
 
-.dl-picker-suggestions {
+.dl-photo-compact-actions {
   display: flex;
-  flex-direction: column;
+  align-items: center;
   gap: var(--space-2);
-  max-height: 14rem;
-  overflow-y: auto;
 }
 
-.dl-suggestion-row {
-  width: 100%;
-  justify-content: space-between;
-  text-align: left;
+.dl-dish-input-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
-.dl-photo-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.dl-nearby-controls {
+  display: flex;
+  flex-direction: column;
   gap: var(--space-2);
 }
 
@@ -432,7 +480,7 @@
 }
 
 .dl-rating-btn {
-  min-height: 3.5rem;
+  min-height: 2.75rem;
   width: 100%;
   padding: var(--space-2) var(--space-1);
 }

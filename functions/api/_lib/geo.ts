@@ -48,20 +48,27 @@ export interface NominatimAddress {
   village?: string;
   municipality?: string;
   county?: string;
+  state?: string;
 }
 
+/**
+ * Picks the clearest city/town label (e.g. "Paramus", "Fort Lee", "Ridgewood", or NYC neighborhood).
+ */
 export function extractAreaFromNominatim(address?: NominatimAddress | null): string | null {
   if (!address) return null;
+  // For big cities like New York, neighborhood/suburb is more useful than "New York".
+  if (address.city && /new york/i.test(address.city)) {
+    const hood = address.neighbourhood || address.suburb || address.quarter || address.borough;
+    if (hood) return hood.trim();
+  }
   const primary =
-    address.neighbourhood ||
-    address.quarter ||
-    address.suburb ||
-    address.city_district ||
-    address.borough ||
-    address.city ||
     address.town ||
+    address.city ||
     address.village ||
     address.municipality ||
+    address.suburb ||
+    address.neighbourhood ||
+    address.borough ||
     address.county;
   return primary ? primary.trim() : null;
 }
@@ -94,7 +101,7 @@ async function lookupWithGooglePlaces(
       locationRestriction: {
         circle: {
           center: { latitude: lat, longitude: lng },
-          radius: 350,
+          radius: 1500,
         },
       },
     }),
@@ -128,10 +135,9 @@ async function lookupWithGooglePlaces(
     const pickType = (target: string) =>
       components.find((c) => c.types?.includes(target))?.longText?.trim();
     const area =
-      pickType('neighborhood') ||
-      pickType('sublocality_level_1') ||
-      pickType('sublocality') ||
       pickType('locality') ||
+      pickType('sublocality_level_1') ||
+      pickType('neighborhood') ||
       'Nearby';
 
     if (!detectedArea && area !== 'Nearby') {
@@ -153,6 +159,138 @@ async function lookupWithGooglePlaces(
   return { currentArea: detectedArea, places, source: 'google' };
 }
 
+interface OverpassElement {
+  type: string;
+  id: number;
+  lat?: number;
+  lon?: number;
+  center?: { lat: number; lon: number };
+  tags?: Record<string, string | undefined>;
+}
+
+const OVERPASS_ENDPOINTS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+] as const;
+
+async function fetchOverpassPlaces(
+  lat: number,
+  lng: number,
+  fetchImpl: typeof fetch,
+): Promise<OverpassElement[]> {
+  const query = `[out:json][timeout:6];(node["amenity"~"^(restaurant|cafe|fast_food|bar|pub|bakery|ice_cream|food_court)$"](around:1500,${lat.toFixed(
+    6,
+  )},${lng.toFixed(6)});way["amenity"~"^(restaurant|cafe|fast_food|bar|pub|bakery|ice_cream|food_court)$"](around:1500,${lat.toFixed(
+    6,
+  )},${lng.toFixed(6)}););out center 25;`;
+
+  for (const endpoint of OVERPASS_ENDPOINTS) {
+    try {
+      const res = await fetchImpl(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8',
+          'User-Agent': 'DishbookFamilyPWA/1.0 (personal family food log)',
+        },
+        body: `data=${encodeURIComponent(query)}`,
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok) continue;
+      const body = (await res.json()) as { elements?: OverpassElement[] };
+      if (Array.isArray(body.elements) && body.elements.length > 0) {
+        return body.elements;
+      }
+    } catch {
+      // Try next Overpass mirror
+    }
+  }
+  return [];
+}
+
+interface PhotonFeature {
+  geometry?: { coordinates?: [number, number] };
+  properties?: {
+    osm_type?: string;
+    osm_id?: number;
+    name?: string;
+    city?: string;
+    town?: string;
+    village?: string;
+    district?: string;
+    locality?: string;
+    street?: string;
+    housenumber?: string;
+    osm_key?: string;
+    osm_value?: string;
+  };
+}
+
+/**
+ * Fast, free OpenStreetMap restaurant autocomplete via Photon (biased to user's GPS when available).
+ */
+export async function searchExternalPlacesByText(
+  query: string,
+  lat: number | null,
+  lng: number | null,
+  fetchImpl: typeof fetch = fetch,
+): Promise<ExternalNearbyPlace[]> {
+  const clean = query.trim();
+  if (clean.length < 2) return [];
+
+  const params = new URLSearchParams({ q: clean, limit: '8', lang: 'en' });
+  if (lat !== null && lng !== null && Number.isFinite(lat) && Number.isFinite(lng)) {
+    params.set('lat', lat.toFixed(5));
+    params.set('lon', lng.toFixed(5));
+  }
+
+  try {
+    const res = await fetchImpl(`https://photon.komoot.io/api/?${params.toString()}`, {
+      headers: { 'User-Agent': 'DishbookFamilyPWA/1.0 (personal family food log)' },
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { features?: PhotonFeature[] };
+    const seen = new Set<string>();
+    const out: ExternalNearbyPlace[] = [];
+
+    for (const f of data.features ?? []) {
+      const p = f.properties;
+      const coords = f.geometry?.coordinates;
+      const name = p?.name?.trim();
+      if (!name || !coords || coords.length < 2) continue;
+      const [pLng, pLat] = coords;
+      if (typeof pLat !== 'number' || typeof pLng !== 'number') continue;
+
+      const area = p?.city || p?.town || p?.village || p?.locality || p?.district || 'Nearby';
+      const dedupeKey = `${normalizeRestaurantName(name)}|${area.toLowerCase()}`;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+
+      const street = [p?.housenumber, p?.street].filter(Boolean).join(' ').trim();
+      const address = street && area ? `${street}, ${area}` : street || null;
+      const dist =
+        lat !== null && lng !== null ? haversineMeters(lat, lng, pLat, pLng) : 0;
+
+      out.push({
+        externalPlaceId: `osm:${p?.osm_type ?? 'N'}/${p?.osm_id ?? `${pLat},${pLng}`}`,
+        name,
+        area,
+        address,
+        lat: pLat,
+        lng: pLng,
+        distanceMeters: dist,
+      });
+    }
+
+    if (lat !== null && lng !== null) {
+      out.sort((a, b) => a.distanceMeters - b.distanceMeters);
+    }
+    return out.slice(0, 6);
+  } catch {
+    return [];
+  }
+}
+
 async function lookupWithOsm(
   lat: number,
   lng: number,
@@ -162,50 +300,16 @@ async function lookupWithOsm(
     lat.toFixed(6),
   )}&lon=${encodeURIComponent(lng.toFixed(6))}&zoom=16&addressdetails=1`;
 
-  const overpassQuery = `[out:json][timeout:6];(node["amenity"~"^(restaurant|cafe|fast_food|bar|pub|bakery|ice_cream|food_court)$"](around:300,${lat.toFixed(
-    6,
-  )},${lng.toFixed(6)});way["amenity"~"^(restaurant|cafe|fast_food|bar|pub|bakery|ice_cream|food_court)$"](around:300,${lat.toFixed(
-    6,
-  )},${lng.toFixed(6)}););out center 25;`;
-
   const [areaResult, overpassResult] = await Promise.allSettled([
     fetchImpl(nominatimUrl, {
       headers: { 'User-Agent': 'DishbookFamilyPWA/1.0 (personal family food log)' },
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(4500),
     }).then(async (r) => {
       if (!r.ok) return null;
       const body = (await r.json()) as { address?: NominatimAddress };
       return extractAreaFromNominatim(body.address);
     }),
-    fetchImpl('https://overpass-api.de/api/interpreter', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8',
-        'User-Agent': 'DishbookFamilyPWA/1.0 (personal family food log)',
-      },
-      body: `data=${encodeURIComponent(overpassQuery)}`,
-      signal: AbortSignal.timeout(6000),
-    }).then(async (r) => {
-      if (!r.ok) return [] as Array<{
-        type: string;
-        id: number;
-        lat?: number;
-        lon?: number;
-        center?: { lat: number; lon: number };
-        tags?: Record<string, string | undefined>;
-      }>;
-      const body = (await r.json()) as {
-        elements?: Array<{
-          type: string;
-          id: number;
-          lat?: number;
-          lon?: number;
-          center?: { lat: number; lon: number };
-          tags?: Record<string, string | undefined>;
-        }>;
-      };
-      return body.elements ?? [];
-    }),
+    fetchOverpassPlaces(lat, lng, fetchImpl),
   ]);
 
   const currentArea = areaResult.status === 'fulfilled' ? areaResult.value : null;
@@ -225,10 +329,9 @@ async function lookupWithOsm(
     seenNames.add(norm);
 
     const area =
-      el.tags?.['addr:suburb']?.trim() ||
-      el.tags?.['addr:neighbourhood']?.trim() ||
-      currentArea ||
       el.tags?.['addr:city']?.trim() ||
+      currentArea ||
+      el.tags?.['addr:suburb']?.trim() ||
       'Nearby';
 
     places.push({

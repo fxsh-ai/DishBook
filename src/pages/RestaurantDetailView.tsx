@@ -56,8 +56,8 @@ export function RestaurantDetailView({
         <div className="dl-detail-dish-info">
           <div className="dl-detail-dish-head">
             <span className="dl-dish-name">{dish.name || 'Unnamed dish'}</span>
-            <Badge tone={def.tone} variant="solid">
-              {dish.rating} · {def.shortLabel}
+            <Badge tone={def.tone} variant="soft">
+              {dish.rating}/5
             </Badge>
           </div>
           {dish.notes && <p className="dl-detail-dish-notes">{dish.notes}</p>}
@@ -75,7 +75,7 @@ export function RestaurantDetailView({
           <div className="dl-restaurant-info">
             <h1 className="dl-brand-title">{restaurant.name}</h1>
             <div className="dl-restaurant-meta">
-              <Badge tone="accent" icon={<MapPin size={12} weight="fill" />}>
+              <Badge tone="neutral" icon={<MapPin size={12} />}>
                 {restaurant.area}
               </Badge>
               <span>

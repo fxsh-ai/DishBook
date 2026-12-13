@@ -70,16 +70,15 @@ export type RatingTone = 'success' | 'accent' | 'neutral' | 'warning' | 'danger'
 export interface RatingDefinition {
   value: 1 | 2 | 3 | 4 | 5;
   shortLabel: string;
-  detailLabel: string;
   tone: RatingTone;
 }
 
 export const RATING_DEFINITIONS: readonly RatingDefinition[] = [
-  { value: 5, shortLabel: 'Get again', detailLabel: '5: Get it again, loved it', tone: 'success' },
-  { value: 4, shortLabel: 'Good', detailLabel: '4: Good, maybe try something else', tone: 'accent' },
-  { value: 3, shortLabel: 'Okay', detailLabel: '3: Okay, nothing special', tone: 'neutral' },
-  { value: 2, shortLabel: 'Skip', detailLabel: '2: Bad, do not get it', tone: 'warning' },
-  { value: 1, shortLabel: 'Awful', detailLabel: '1: Inedible, never again', tone: 'danger' },
+  { value: 1, shortLabel: 'Awful', tone: 'danger' },
+  { value: 2, shortLabel: 'Skip', tone: 'warning' },
+  { value: 3, shortLabel: 'Okay', tone: 'neutral' },
+  { value: 4, shortLabel: 'Good', tone: 'neutral' },
+  { value: 5, shortLabel: 'Get again', tone: 'success' },
 ] as const;
 
 export function getRatingDefinition(rating: number): RatingDefinition {
@@ -87,10 +86,44 @@ export function getRatingDefinition(rating: number): RatingDefinition {
   return found ?? RATING_DEFINITIONS[2]!;
 }
 
+export interface DriveRadiusOption {
+  value: '5' | '10' | '20' | '30';
+  label: string;
+  maxMeters: number;
+}
+
+// Suburban driving speed approximations (~25-35 mph)
+export const DRIVE_RADIUS_OPTIONS: readonly DriveRadiusOption[] = [
+  { value: '5', label: '5 min', maxMeters: 3_500 },
+  { value: '10', label: '10 min', maxMeters: 8_500 },
+  { value: '20', label: '20 min', maxMeters: 19_000 },
+  { value: '30', label: '30 min', maxMeters: 32_000 },
+] as const;
+
+const EARTH_RADIUS_METERS = 6_371_000;
+
+export function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return Math.round(2 * EARTH_RADIUS_METERS * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
+export function formatDriveEstimate(meters: number): string {
+  const miles = meters / 1609.34;
+  if (miles < 0.2) return 'Here';
+  const mins = Math.max(1, Math.round(miles * 2.2));
+  return `~${mins} min (${miles < 10 ? miles.toFixed(1) : Math.round(miles)} mi)`;
+}
+
 export function formatDistanceMeters(meters: number): string {
-  if (meters < 100) return 'Here';
-  if (meters < 1000) return `${Math.round(meters / 10) * 10}m`;
-  return `${(meters / 1000).toFixed(1)}km`;
+  if (meters < 120) return 'Here';
+  const miles = meters / 1609.34;
+  if (miles < 0.25) return `${Math.round(meters / 10) * 10}m`;
+  return `${miles < 10 ? miles.toFixed(1) : Math.round(miles)} mi`;
 }
 
 export function formatShortDate(timestampMs: number): string {

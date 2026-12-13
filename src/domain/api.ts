@@ -65,8 +65,20 @@ export function fetchRestaurants(params?: {
   return requestJson(`/api/restaurants${qs ? `?${qs}` : ''}`);
 }
 
-export function fetchNearby(lat: number, lng: number): Promise<NearbyResponse> {
-  return requestJson(`/api/nearby?lat=${encodeURIComponent(String(lat))}&lng=${encodeURIComponent(String(lng))}`);
+export function fetchNearby(params: {
+  lat?: number | null;
+  lng?: number | null;
+  q?: string;
+}): Promise<NearbyResponse> {
+  const search = new URLSearchParams();
+  if (typeof params.lat === 'number' && typeof params.lng === 'number') {
+    search.set('lat', String(params.lat));
+    search.set('lng', String(params.lng));
+  }
+  if (params.q && params.q.trim().length > 0) {
+    search.set('q', params.q.trim());
+  }
+  return requestJson(`/api/nearby?${search.toString()}`);
 }
 
 export interface CreateDishPayload {
