@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { requireFamilySession } from '../_lib/auth.ts';
 import type { Env } from '../_lib/env.ts';
 import { errorResponse, jsonResponse, verifySameOrigin } from '../_lib/http.ts';
+import { saveDishPhoto } from '../_lib/photoStore.ts';
 import {
   findOrCreateRestaurant,
   mapDishRow,
@@ -189,9 +190,11 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     .run();
 
   if (photo) {
-    await env.DB.prepare('INSERT INTO dish_photos (dish_id, mime_type, data) VALUES (?, ?, ?)')
-      .bind(dishId, photo.mime, photo.bytes)
-      .run();
+    const savedPhoto = await saveDishPhoto(env, dishId, photo.mime, photo.bytes);
+    if (!savedPhoto.ok) {
+      await env.DB.prepare('DELETE FROM dishes WHERE id = ?').bind(dishId).run();
+      return errorResponse(savedPhoto.error, 413);
+    }
   }
 
   await env.DB.prepare('UPDATE restaurants SET updated_at = ? WHERE id = ?')

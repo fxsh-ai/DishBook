@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { requireFamilySession } from '../_lib/auth.ts';
 import type { Env } from '../_lib/env.ts';
 import { errorResponse, jsonResponse, verifySameOrigin } from '../_lib/http.ts';
+import { deleteDishPhoto, saveDishPhoto } from '../_lib/photoStore.ts';
 import { mapDishRow, type DishRow } from '../_lib/records.ts';
 import {
   detectVerifiedImageMime,
@@ -94,15 +95,14 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
   if (nextPhotoBytes && nextPhotoMime) {
     photoKey = `dishes/${id}-${now}.${extensionForImageMime(nextPhotoMime)}`;
     photoMime = nextPhotoMime;
-    await env.DB.prepare(
-      'INSERT OR REPLACE INTO dish_photos (dish_id, mime_type, data) VALUES (?, ?, ?)',
-    )
-      .bind(id, nextPhotoMime, nextPhotoBytes)
-      .run();
+    const savedPhoto = await saveDishPhoto(env, id, nextPhotoMime, nextPhotoBytes);
+    if (!savedPhoto.ok) {
+      return errorResponse(savedPhoto.error, 413);
+    }
   } else if (parsed.data.removePhoto) {
     photoKey = null;
     photoMime = null;
-    await env.DB.prepare('DELETE FROM dish_photos WHERE dish_id = ?').bind(id).run();
+    await deleteDishPhoto(env, id);
   }
 
   const nextName = parsed.data.name !== undefined ? parsed.data.name : existing.name;
@@ -151,7 +151,7 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env, params
     .first<{ id: string; photo_key: string | null }>();
   if (!existing) return errorResponse('Dish not found', 404);
 
-  await env.DB.prepare('DELETE FROM dish_photos WHERE dish_id = ?').bind(id).run();
+  await deleteDishPhoto(env, id);
   await env.DB.prepare('DELETE FROM dishes WHERE id = ?').bind(id).run();
 
   return jsonResponse({ deleted: true, id });

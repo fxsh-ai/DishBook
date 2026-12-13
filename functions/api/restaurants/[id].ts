@@ -3,6 +3,7 @@ import { requireFamilySession } from '../_lib/auth.ts';
 import type { Env } from '../_lib/env.ts';
 import { normalizeRestaurantName } from '../_lib/geo.ts';
 import { errorResponse, jsonResponse, readJsonBody, verifySameOrigin } from '../_lib/http.ts';
+import { deletePhotosForRestaurant } from '../_lib/photoStore.ts';
 import {
   attachDishesToRestaurant,
   mapRestaurantRow,
@@ -106,9 +107,7 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env, params
     .first<{ id: string }>();
   if (!existing) return errorResponse('Restaurant not found', 404);
 
-  await env.DB.prepare('DELETE FROM dish_photos WHERE dish_id IN (SELECT id FROM dishes WHERE restaurant_id = ?)')
-    .bind(id)
-    .run();
+  await deletePhotosForRestaurant(env, id);
   await env.DB.prepare('DELETE FROM dishes WHERE restaurant_id = ?').bind(id).run();
   await env.DB.prepare('DELETE FROM restaurants WHERE id = ?').bind(id).run();
 

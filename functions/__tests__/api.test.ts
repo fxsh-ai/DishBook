@@ -18,7 +18,7 @@ function createMockEnv(overrides: Partial<Env> = {}) {
   const authAttempts: Array<{ ip_hash: string; attempted_at: number }> = [];
   const restaurants = new Map<string, Record<string, unknown>>();
   const dishes = new Map<string, Record<string, unknown>>();
-  const dishPhotos = new Map<string, { mime_type: string; data: Uint8Array }>();
+  const dishPhotos = new Map<string, { mime_type: string; data_b64: string }>();
 
   function runQuery(sql: string, args: unknown[]) {
     const q = sql.replace(/\s+/g, ' ').trim();
@@ -165,19 +165,22 @@ function createMockEnv(overrides: Partial<Env> = {}) {
       }
       return { results: [] };
     }
-    if (q.startsWith('INSERT INTO dish_photos') || q.startsWith('INSERT OR REPLACE INTO dish_photos')) {
-      const [dishId, mimeType, data] = args as [string, string, Uint8Array];
-      dishPhotos.set(dishId, { mime_type: mimeType, data });
+    if (q.startsWith('CREATE TABLE IF NOT EXISTS dish_photos_v2')) {
       return { results: [] };
     }
-    if (q.startsWith('SELECT mime_type, data FROM dish_photos WHERE dish_id = ?')) {
+    if (q.startsWith('INSERT OR REPLACE INTO dish_photos_v2')) {
+      const [dishId, mimeType, dataB64] = args as [string, string, string];
+      dishPhotos.set(dishId, { mime_type: mimeType, data_b64: dataB64 });
+      return { results: [] };
+    }
+    if (q.startsWith('SELECT mime_type, data_b64 FROM dish_photos_v2 WHERE dish_id = ?')) {
       return { first: dishPhotos.get(args[0] as string) ?? null };
     }
-    if (q.startsWith('DELETE FROM dish_photos WHERE dish_id = ?')) {
+    if (q.startsWith('DELETE FROM dish_photos_v2 WHERE dish_id = ?')) {
       dishPhotos.delete(args[0] as string);
       return { results: [] };
     }
-    if (q.startsWith('DELETE FROM dish_photos WHERE dish_id IN (SELECT id FROM dishes WHERE restaurant_id = ?)')) {
+    if (q.startsWith('DELETE FROM dish_photos_v2 WHERE dish_id IN (SELECT id FROM dishes WHERE restaurant_id = ?)')) {
       for (const [dishId, d] of dishes.entries()) {
         if (d.restaurant_id === args[0]) dishPhotos.delete(dishId);
       }
