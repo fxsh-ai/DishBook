@@ -230,9 +230,9 @@ describe('DishbookApp end-to-end UI flows', () => {
     const user = userEvent.setup();
     render(<DishbookApp />);
 
-    const input = await screen.findByPlaceholderText('Enter family passcode');
-    await user.type(input, 'family-dev-1234');
-    await user.click(screen.getByRole('button', { name: 'Unlock Dishbook' }));
+    const firstDigit = await screen.findByLabelText('Family PIN, digit 1 of 4');
+    await user.click(firstDigit);
+    await user.keyboard('5952');
 
     expect(await screen.findByText('Raku')).toBeInTheDocument();
     expect(screen.getByText('Nan Xiang')).toBeInTheDocument();

@@ -518,6 +518,12 @@
   text-wrap: pretty;
 }
 
+.dl-otp-wrap {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-1) 0;
+}
+
 .dl-row-between {
   display: flex;
   align-items: center;
