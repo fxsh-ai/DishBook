@@ -48,44 +48,15 @@
   margin: 0;
 }
 
-.dl-brand-meta {
-  font-size: var(--text-xs);
-  color: var(--color-fg-muted);
-  font-variant-numeric: tabular-nums;
-}
-
 .dl-controls {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
 }
 
-.dl-toolbar-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
 .dl-toolbar-grow {
   flex: 1;
   min-width: 0;
-}
-
-.dl-area-strip {
-  display: flex;
-  gap: var(--space-2);
-  overflow-x: auto;
-  padding-bottom: var(--space-1);
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-}
-
-.dl-area-strip::-webkit-scrollbar {
-  display: none;
-}
-
-.dl-area-strip .kit-chip-group {
-  flex-wrap: nowrap;
 }
 
 .dl-restaurant-list {
@@ -171,14 +142,6 @@
   display: block;
 }
 
-.dl-photo-thumb-placeholder {
-  color: var(--color-fg-subtle);
-  padding: var(--space-2);
-  text-align: center;
-  font-size: var(--text-xs);
-  line-height: 1.2;
-}
-
 .dl-thumb-rating {
   position: absolute;
   top: var(--space-1);
@@ -189,54 +152,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  width: 100%;
-}
-
-.dl-dish-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
-}
-
-@media (min-width: 38rem) {
-  .dl-dish-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-.dl-dish-tile {
-  padding: 0;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  text-align: left;
-  width: 100%;
-}
-
-.dl-dish-tile-media {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  background: var(--color-surface-sunken);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-}
-
-.dl-dish-tile-media img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.dl-dish-tile-body {
-  padding: var(--space-3);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
   width: 100%;
 }
 
@@ -347,48 +262,6 @@
   padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
 }
 
-.dl-log-compact {
-  gap: var(--space-2);
-}
-
-.dl-restaurant-banner {
-  padding: var(--space-2) var(--space-3);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.dl-picker-compact {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.dl-suggestion-chips {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: var(--space-2);
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding-bottom: 2px;
-}
-
-.dl-suggestion-chips::-webkit-scrollbar {
-  display: none;
-}
-
-.dl-suggestion-chip {
-  flex-shrink: 0;
-  gap: var(--space-1);
-}
-
-.dl-inline-new-place {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
 .dl-photo-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -424,12 +297,6 @@
   gap: var(--space-2);
 }
 
-.dl-nearby-controls {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
 .dl-photo-preview-wrap {
   position: relative;
   width: 100%;
@@ -437,13 +304,6 @@
   border-radius: var(--radius-md);
   overflow: hidden;
   background: var(--color-surface-sunken);
-}
-
-.dl-photo-preview-img {
-  width: 100%;
-  max-height: 14rem;
-  object-fit: cover;
-  display: block;
 }
 
 .dl-photo-preview-bar {
@@ -466,13 +326,6 @@
   border: 0;
 }
 
-/* 1 to 5 Rating Tap Bar */
-.dl-rating-block {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
 .dl-rating-row {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -485,30 +338,10 @@
   padding: var(--space-2) var(--space-1);
 }
 
-.dl-rating-btn-inner {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  line-height: 1.1;
-}
-
 .dl-rating-num {
   font-size: var(--text-lg);
   font-weight: var(--font-weight-bold);
   font-variant-numeric: tabular-nums;
-}
-
-.dl-rating-short {
-  font-size: 0.6875rem;
-  font-weight: var(--font-weight-medium);
-  white-space: nowrap;
-}
-
-.dl-rating-hint {
-  font-size: var(--text-xs);
-  color: var(--color-fg-muted);
-  min-height: 1.1rem;
 }
 
 .dl-action-pair {
@@ -572,11 +405,25 @@
   padding: var(--space-1) 0;
 }
 
-.dl-row-between {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
+/* The kit field starts its slots at the left edge; the gate centers the four boxes under the title. */
+.dl-otp-wrap .kit-otp {
+  justify-content: center;
+}
+
+.dl-gate-error {
+  margin: 0;
+  min-height: 1.25rem;
+  text-align: center;
+  font-size: var(--text-sm);
+  color: var(--color-fg-muted);
+}
+
+.dl-gate-error[data-tone='danger'] {
+  color: var(--color-danger-text);
+}
+
+.dl-gate-error:empty {
+  visibility: hidden;
 }
 
 .dl-row-inline {
@@ -586,14 +433,55 @@
   min-width: 0;
 }
 
-.dl-full-width {
-  width: 100%;
-}
-
 .dl-dish-lightbox {
   width: 100%;
   max-height: 20rem;
   object-fit: cover;
   border-radius: var(--radius-md);
   display: block;
+}
+
+/* The dock slides away while scrolling down and returns on any scroll up. */
+.dl-dock-inner {
+  transition: transform var(--duration-slow) var(--ease-out), opacity var(--duration-base) var(--ease-out);
+}
+
+.dl-dock[data-hidden] .dl-dock-inner {
+  transform: translateY(calc(100% + var(--space-6)));
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dl-dock[data-hidden] .dl-dock-inner {
+    transform: none;
+  }
+}
+
+.dl-region-header {
+  margin-block: var(--space-5) var(--space-2);
+}
+
+.dl-picker,
+.dl-log-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.dl-button-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* When the keyboard opens, iOS scrolls the page and lifts the sheet off the bottom edge.
+ * A shadow copy of the sheet surface, starting below the rounded top, fills that gap. */
+@media (width < 40rem) {
+  .dl-log-sheet {
+    box-shadow:
+      var(--shadow-overlay),
+      inset 0 0.5px 0 var(--color-separator),
+      0 calc(100vh + var(--space-10)) 0 100vh var(--color-surface-overlay);
+  }
 }

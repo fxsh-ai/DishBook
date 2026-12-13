@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseFamilyNotesText } from '../domain/notesParser';
 import { extractExifGpsFromJpeg } from '../domain/photoTools';
 import { clearStickyRestaurant, readStickyRestaurant, STICKY_RESTAURANT_TTL_MS, writeStickyRestaurant } from '../domain/stickySession';
@@ -136,12 +136,25 @@ Joe's Pizza
 });
 
 describe('DishbookApp end-to-end UI flows', () => {
+  beforeEach(() => {
+    // jsdom has no matchMedia; the app checks display-mode before adding its edge swipe.
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+    }));
+  });
+
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
     clearStickyRestaurant();
   });
 
-  it('unlocks with family passcode, filters by area, and opens restaurant detail', async () => {
+  it('unlocks with family passcode, groups by region, searches, and opens restaurant detail', async () => {
     let authed = false;
     const restaurantsData = {
       restaurants: [
@@ -237,9 +250,11 @@ describe('DishbookApp end-to-end UI flows', () => {
     expect(await screen.findByText('Raku')).toBeInTheDocument();
     expect(screen.getByText('Nan Xiang')).toBeInTheDocument();
 
-    // Switch to City filter mode and filter by Flushing
-    await user.click(screen.getByRole('button', { name: 'City' }));
-    await user.click(await screen.findByRole('button', { name: 'Flushing (1)' }));
+    // Two far-apart places form two regions, so each gets a header
+    expect(screen.getByRole('heading', { name: 'East Village' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Flushing' })).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('Search restaurant, city, or dish'), 'Flushing');
     await waitFor(() => {
       expect(screen.queryByText('Raku')).not.toBeInTheDocument();
     });
@@ -247,7 +262,9 @@ describe('DishbookApp end-to-end UI flows', () => {
 
     // Open restaurant detail (wait for PageTransition swap to finish)
     await user.click(screen.getByRole('button', { name: /Nan Xiang/i }));
-    expect(await screen.findByRole('button', { name: /Log dish at Nan Xiang/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Back to restaurants' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Log at Nan Xiang/i })).toBeInTheDocument();
     expect(screen.getByText('Soup Dumplings')).toBeInTheDocument();
+    expect(screen.queryByText(/1 dish/)).not.toBeInTheDocument();
   });
 });

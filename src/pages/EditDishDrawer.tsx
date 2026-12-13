@@ -4,13 +4,13 @@ import { CloseButton } from '../components/common/CloseButton';
 import { TextField } from '../components/common/TextField';
 import { Banner } from '../components/display/Banner';
 import { Field } from '../components/forms/Field';
-import { AlertDialog } from '../components/overlays/Dialog';
 import { Drawer } from '../components/overlays/Drawer';
 import { useToast } from '../components/overlays/Toast';
-import { ApiError, deleteDish, updateDish } from '../domain/api';
+import { ApiError, updateDish } from '../domain/api';
 import { compressDishPhoto } from '../domain/photoTools';
 import type { Dish } from '../domain/types';
 import { Camera, Trash } from '../icons';
+import { DeleteDishDialog } from './DeleteDishDialog';
 import { RatingPicker } from './RatingPicker';
 
 export interface EditDishDrawerProps {
@@ -38,7 +38,6 @@ export function EditDishDrawer({
   const [newPreviewUrl, setNewPreviewUrl] = useState<string | null>(null);
   const [removePhoto, setRemovePhoto] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -93,23 +92,6 @@ export function EditDishDrawer({
       setError(err instanceof ApiError ? err.message : 'Could not update dish');
     } finally {
       setSaving(false);
-    }
-  }
-
-  async function handleDelete() {
-    if (!dish || deleting) return;
-    setDeleting(true);
-    setError(null);
-    try {
-      await deleteDish(dish.id);
-      toast.add({ type: 'info', title: 'Dish deleted' });
-      setConfirmDeleteOpen(false);
-      onOpenChange(false);
-      onUpdated();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not delete dish');
-    } finally {
-      setDeleting(false);
     }
   }
 
@@ -217,20 +199,14 @@ export function EditDishDrawer({
         </Drawer.Content>
       </Drawer.Root>
 
-      <AlertDialog.Root open={confirmDeleteOpen} onOpenChange={setConfirmDeleteOpen}>
-        <AlertDialog.Content>
-          <AlertDialog.Title>Delete this dish?</AlertDialog.Title>
-          <AlertDialog.Description>
-            This removes the dish and its photo from your family log.
-          </AlertDialog.Description>
-          <AlertDialog.Actions>
-            <Button variant="danger" loading={deleting} onClick={() => void handleDelete()}>
-              Delete dish
-            </Button>
-            <AlertDialog.Close render={<Button variant="secondary">Cancel</Button>} />
-          </AlertDialog.Actions>
-        </AlertDialog.Content>
-      </AlertDialog.Root>
+      <DeleteDishDialog
+        dish={confirmDeleteOpen ? dish : null}
+        onClose={() => setConfirmDeleteOpen(false)}
+        onDeleted={() => {
+          onOpenChange(false);
+          onUpdated();
+        }}
+      />
     </>
   );
 }

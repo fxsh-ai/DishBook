@@ -6,7 +6,7 @@
   "packageManager": "npm@11.16.0",
   "scripts": {
     "dev": "vite",
-    "fullstack": "wrangler pages dev --port 8788 -- npm run dev",
+    "api": "wrangler pages dev --port 8788",
     "db:migrate:local": "wrangler d1 migrations apply dishbook-db --local",
     "db:migrate:remote": "wrangler d1 migrations apply dishbook-db --remote",
     "deploy": "npm run build && wrangler pages deploy dist",
