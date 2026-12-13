@@ -29,11 +29,20 @@ export interface SuggestionInput {
   restaurants: Restaurant[];
 }
 
-export const MAX_SUGGESTIONS = 4;
+export const MAX_SUGGESTIONS = 3;
+/** Typed matches show in a small scroll area, so a few more fit. */
+export const MAX_TYPED_SUGGESTIONS = 8;
 /** Within this the phone is standing in (or at the door of) the place. */
-export const AUTO_PICK_METERS = 50;
+export const AUTO_PICK_METERS = 75;
 /** The runner-up must be this much farther before the nearest counts as clearly the one. */
-export const AUTO_PICK_MARGIN_METERS = 40;
+export const AUTO_PICK_MARGIN_METERS = 25;
+/** Only suggest places unasked when the user is genuinely close by (~0.3 mi). */
+export const LOGGED_NEARBY_METERS = 400;
+export const NEARBY_CUTOFF_METERS = 500;
+/** When the nearest place is this close the user is sitting in it or on its block... */
+export const AT_A_PLACE_METERS = 150;
+/** ...so nothing farther than this (about 0.1 mi) is worth showing. */
+export const AT_A_PLACE_CUTOFF_METERS = 160;
 
 const norm = (s: string) => s.trim().toLowerCase();
 
@@ -80,7 +89,8 @@ const SAME_PLACE_METERS = 150;
 
 function samePlace(a: SelectedRestaurantTarget, b: SelectedRestaurantTarget): boolean {
   if (norm(a.name) !== norm(b.name)) return false;
-  if (typeof a.lat !== 'number' || typeof a.lng !== 'number' || typeof b.lat !== 'number' || typeof b.lng !== 'number') return true;
+  if (typeof a.lat !== 'number' || typeof a.lng !== 'number' || typeof b.lat !== 'number' || typeof b.lng !== 'number')
+    return true;
   return haversineMeters(a.lat, a.lng, b.lat, b.lng) <= SAME_PLACE_METERS;
 }
 
@@ -94,32 +104,51 @@ function dedupe(list: PlaceSuggestion[]): PlaceSuggestion[] {
 }
 
 /**
- * Restaurant rows for the log sheet. With no query: the closest places around the user, logged
- * ones first on a tie, falling back to recent places when location is unknown. With a query:
- * every name match (logged and from the map), nearest first, so the matching place you are
- * standing in leads even when another branch was logged before.
+ * Restaurant rows for the log sheet. With no query: the closest places around the user from the
+ * map, plus logged places only when the user is about at one; when the nearest is very close,
+ * far places drop out. Without a location it falls back to recent places. With a query:
+ * name matches (logged and from the map), nearest first; when one is within about 0.1 mi
+ * only those show, since that is the place the user is sitting in.
  */
-export function rankPlaceSuggestions({ query, user, nearby, textMatches, restaurants }: SuggestionInput): PlaceSuggestion[] {
+export function rankPlaceSuggestions({
+  query,
+  user,
+  nearby,
+  textMatches,
+  restaurants,
+}: SuggestionInput): PlaceSuggestion[] {
   const q = norm(query);
   // Logged places first so dedupe keeps them over a map result with the same name.
   if (q) {
     const logged = restaurants.filter((r) => norm(r.name).includes(q)).map((r) => fromLogged(r, user));
     const external = textMatches.map((p) => fromExternal(p, user));
-    return dedupe([...logged, ...external]).sort(byDistance).slice(0, MAX_SUGGESTIONS);
+    const matches = dedupe([...logged, ...external]).sort(byDistance);
+    const here = matches.filter((s) => s.distanceMeters !== null && s.distanceMeters <= AT_A_PLACE_CUTOFF_METERS);
+    return (here.length ? here : matches).slice(0, MAX_TYPED_SUGGESTIONS);
   }
 
-  const logged = (nearby?.loggedNearby ?? []).map((r) => ({ ...fromLogged(r, user), distanceMeters: distanceTo(user, r.lat, r.lng) ?? r.distanceMeters }));
-  const external = (nearby?.externalNearby ?? []).map((p) => fromExternal(p, user));
-  const around = dedupe([...logged, ...external]).sort(byDistance);
-  if (around.length > 0) return around.slice(0, MAX_SUGGESTIONS);
+  // Without a location, show no unasked suggestions so the log sheet stays compact without scrolling.
+  if (!user) return [];
 
-  return restaurants.slice(0, MAX_SUGGESTIONS).map((r) => fromLogged(r, user));
+  const logged = (nearby?.loggedNearby ?? [])
+    .map((r) => ({ ...fromLogged(r, user), distanceMeters: distanceTo(user, r.lat, r.lng) ?? r.distanceMeters }))
+    .filter((s) => s.distanceMeters <= LOGGED_NEARBY_METERS);
+  const external = (nearby?.externalNearby ?? [])
+    .map((p) => fromExternal(p, user))
+    .filter((s) => s.distanceMeters !== null && s.distanceMeters <= NEARBY_CUTOFF_METERS);
+  const around = dedupe([...logged, ...external]).sort(byDistance);
+  const nearest = around[0]?.distanceMeters;
+  const atAPlace = nearest != null && nearest <= AT_A_PLACE_METERS;
+  return around
+    .filter((s) => !atAPlace || (s.distanceMeters ?? Infinity) <= AT_A_PLACE_CUTOFF_METERS)
+    .slice(0, MAX_SUGGESTIONS);
 }
 
 /** The suggestion to select without asking: the user is inside it and nothing else is close. */
 export function pickObviousPlace(suggestions: PlaceSuggestion[]): PlaceSuggestion | null {
   const [first, second] = suggestions;
   if (!first || first.distanceMeters === null || first.distanceMeters > AUTO_PICK_METERS) return null;
-  if (second?.distanceMeters != null && second.distanceMeters - first.distanceMeters < AUTO_PICK_MARGIN_METERS) return null;
+  if (second?.distanceMeters != null && second.distanceMeters - first.distanceMeters < AUTO_PICK_MARGIN_METERS)
+    return null;
   return first;
 }

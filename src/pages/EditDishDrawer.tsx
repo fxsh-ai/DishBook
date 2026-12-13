@@ -4,14 +4,18 @@ import { CloseButton } from '../components/common/CloseButton';
 import { TextField } from '../components/common/TextField';
 import { Banner } from '../components/display/Banner';
 import { Field } from '../components/forms/Field';
+import { HoldToConfirm } from '../components/gestures/HoldToConfirm';
 import { Drawer } from '../components/overlays/Drawer';
 import { useToast } from '../components/overlays/Toast';
 import { ApiError, updateDish } from '../domain/api';
+import { formatEaters, parseEaters } from '../domain/family';
 import { compressDishPhoto } from '../domain/photoTools';
 import type { Dish } from '../domain/types';
 import { Camera, Trash } from '../icons';
-import { DeleteDishDialog } from './DeleteDishDialog';
+import { useDeleteDish } from './useDeleteDish';
 import { RatingPicker } from './RatingPicker';
+import { useSheetSwipeDismiss } from './useSheetSwipeDismiss';
+import { WhoAtePicker } from './WhoAtePicker';
 
 export interface EditDishDrawerProps {
   dish: Dish | null;
@@ -21,24 +25,27 @@ export interface EditDishDrawerProps {
   onUpdated: () => void;
 }
 
-export function EditDishDrawer({
-  dish,
-  restaurantName,
-  open,
-  onOpenChange,
-  onUpdated,
-}: EditDishDrawerProps) {
+export function EditDishDrawer({ dish, restaurantName, open, onOpenChange, onUpdated }: EditDishDrawerProps) {
   const toast = useToast();
+  const { remove: removeDish, deletingId } = useDeleteDish(() => {
+    onOpenChange(false);
+    onUpdated();
+  });
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const formRef = useRef<HTMLDivElement | null>(null);
+  useSheetSwipeDismiss(formRef, open, () => onOpenChange(false));
+
+  const [cachedDish, setCachedDish] = useState<Dish | null>(dish);
+  const activeDish = dish ?? cachedDish;
 
   const [name, setName] = useState('');
-  const [rating, setRating] = useState<1 | 2 | 3 | 4 | 5>(4);
+  const [rating, setRating] = useState<1 | 2 | 3 | 4 | 5 | null>(null);
   const [notes, setNotes] = useState('');
+  const [eaters, setEaters] = useState<string[]>([]);
   const [newPhotoBlob, setNewPhotoBlob] = useState<Blob | null>(null);
   const [newPreviewUrl, setNewPreviewUrl] = useState<string | null>(null);
   const [removePhoto, setRemovePhoto] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -49,20 +56,21 @@ export function EditDishDrawer({
 
   useEffect(() => {
     if (dish && open) {
+      setCachedDish(dish);
       setName(dish.name);
-      setRating((Math.min(5, Math.max(1, dish.rating)) as 1 | 2 | 3 | 4 | 5) || 4);
+      setRating(
+        dish.rating === null ? null : ((Math.min(5, Math.max(1, dish.rating)) as 1 | 2 | 3 | 4 | 5) || 4),
+      );
       setNotes(dish.notes ?? '');
+      setEaters(parseEaters(dish.loggedBy));
       setNewPhotoBlob(null);
       setNewPreviewUrl(null);
       setRemovePhoto(false);
       setError(null);
-      setConfirmDeleteOpen(false);
     }
   }, [dish, open]);
 
-  if (!dish) return null;
-
-  const displayedPhoto = removePhoto ? null : newPreviewUrl ?? dish.photoUrl;
+  const displayedPhoto = removePhoto ? null : (newPreviewUrl ?? activeDish?.photoUrl ?? null);
 
   async function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -74,14 +82,15 @@ export function EditDishDrawer({
   }
 
   async function handleSave() {
-    if (!dish || saving) return;
+    if (!activeDish || saving) return;
     setSaving(true);
     setError(null);
     try {
-      await updateDish(dish.id, {
+      await updateDish(activeDish.id, {
         name: name.trim(),
         rating,
         notes: notes.trim() || null,
+        loggedBy: formatEaters(eaters),
         photo: newPhotoBlob,
         removePhoto: removePhoto && !newPhotoBlob,
       });
@@ -104,7 +113,7 @@ export function EditDishDrawer({
           </Drawer.Header>
 
           <Drawer.Body>
-            <div className="dl-log-form">
+            <div className="dl-log-form" ref={formRef}>
               {error && <Banner tone="danger">{error}</Banner>}
 
               <input
@@ -120,11 +129,7 @@ export function EditDishDrawer({
 
               {displayedPhoto ? (
                 <div className="dl-photo-preview-wrap">
-                  <img
-                    src={displayedPhoto}
-                    alt={name || 'Dish photo'}
-                    className="dl-dish-lightbox"
-                  />
+                  <img src={displayedPhoto} alt={name || 'Dish photo'} className="dl-dish-lightbox" />
                   <div className="dl-photo-preview-bar">
                     <Button
                       variant="secondary"
@@ -149,12 +154,7 @@ export function EditDishDrawer({
                   </div>
                 </div>
               ) : (
-                <Button
-                  variant="tinted"
-                  size="md"
-                  icon={<Camera size={18} />}
-                  onClick={() => fileRef.current?.click()}
-                >
+                <Button variant="tinted" size="md" icon={<Camera size={18} />} onClick={() => fileRef.current?.click()}>
                   Add photo
                 </Button>
               )}
@@ -170,6 +170,8 @@ export function EditDishDrawer({
                 />
               </Field>
 
+              <WhoAtePicker value={eaters} onChange={setEaters} disabled={saving} />
+
               <Field label="Notes">
                 <TextField
                   multiline
@@ -182,14 +184,15 @@ export function EditDishDrawer({
               </Field>
 
               <div className="dl-action-pair">
-                <Button
-                  variant="destructive"
-                  size="lg"
-                  disabled={saving}
-                  onClick={() => setConfirmDeleteOpen(true)}
-                >
-                  Delete
-                </Button>
+                <HoldToConfirm
+                  label="Hold to delete"
+                  confirmedLabel="Deleted"
+                  icon={<Trash size={18} />}
+                  disabled={saving || deletingId !== null || !activeDish}
+                  onConfirm={() => {
+                    if (activeDish) void removeDish(activeDish);
+                  }}
+                />
                 <Button variant="primary" size="lg" loading={saving} onClick={() => void handleSave()}>
                   Save changes
                 </Button>
@@ -198,15 +201,6 @@ export function EditDishDrawer({
           </Drawer.Body>
         </Drawer.Content>
       </Drawer.Root>
-
-      <DeleteDishDialog
-        dish={confirmDeleteOpen ? dish : null}
-        onClose={() => setConfirmDeleteOpen(false)}
-        onDeleted={() => {
-          onOpenChange(false);
-          onUpdated();
-        }}
-      />
     </>
   );
 }

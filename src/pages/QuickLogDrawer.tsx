@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { flushSync } from 'react-dom';
 import { AnimatePresence } from 'motion/react';
 import { Drawer as BaseDrawer } from '@base-ui/react/drawer';
 import { Button } from '../components/common/Button';
@@ -11,21 +10,22 @@ import { SearchInput } from '../components/common/SearchInput';
 import { TextField } from '../components/common/TextField';
 import { Banner } from '../components/display/Banner';
 import { Skeleton } from '../components/display/Skeleton';
-import { BlurCrossfade } from '../components/motion/BlurCrossfade';
 import { Drawer } from '../components/overlays/Drawer';
 import { useToast } from '../components/overlays/Toast';
 import { ApiError, createDish, fetchNearby } from '../domain/api';
 import { compressDishPhoto } from '../domain/photoTools';
+import { formatEaters } from '../domain/family';
 import { pickObviousPlace, rankPlaceSuggestions, type SelectedRestaurantTarget } from '../domain/placeSuggestions';
-import { readStickyRestaurant, writeStickyRestaurant } from '../domain/stickySession';
 import {
   formatDistanceMeters,
   type ExternalNearbyPlace,
   type NearbyResponse,
   type RestaurantWithDishes,
 } from '../domain/types';
-import { Camera, Check, ForkKnife, Images, MapPin, Note, Plus, Trash } from '../icons';
+import { Camera, ForkKnife, Images, MapPin, Plus, Trash } from '../icons';
 import { RatingPicker } from './RatingPicker';
+import { useSheetSwipeDismiss } from './useSheetSwipeDismiss';
+import { WhoAtePicker } from './WhoAtePicker';
 
 export interface QuickLogDrawerProps {
   open: boolean;
@@ -33,16 +33,15 @@ export interface QuickLogDrawerProps {
   restaurants: RestaurantWithDishes[];
   lockedRestaurant?: RestaurantWithDishes | null;
   onDishSaved: () => void;
+  /** Opens a place's page; the save toast's View action uses it. */
+  onViewPlace: (restaurantId: string) => void;
 }
 
 type Rating = 1 | 2 | 3 | 4 | 5;
 
-/** Save closes the sheet; Next dish saves and stays for another dish at the same place. */
+/** Next dish saves and stays for another dish at the same place; Save & close ends the meal. */
 const SaveMode = { close: 'close', next: 'next' } as const;
 type SaveMode = (typeof SaveMode)[keyof typeof SaveMode];
-
-/** How long the Next dish button reads "Saved" after a save. */
-const SAVED_CONFIRM_MS = 1400;
 
 function targetOf(r: RestaurantWithDishes): SelectedRestaurantTarget {
   return {
@@ -61,11 +60,13 @@ export function QuickLogDrawer({
   restaurants,
   lockedRestaurant = null,
   onDishSaved,
+  onViewPlace,
 }: QuickLogDrawerProps) {
   const toast = useToast();
+  const formRef = useRef<HTMLDivElement | null>(null);
+  useSheetSwipeDismiss(formRef, open, () => onOpenChange(false));
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const libraryInputRef = useRef<HTMLInputElement | null>(null);
-  const noteRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
   // Auto-pick runs once per opening, so tapping Change never snaps back to the guessed place.
   const autoPickArmed = useRef(false);
 
@@ -85,24 +86,19 @@ export function QuickLogDrawer({
   const [dishName, setDishName] = useState('');
   const [rating, setRating] = useState<Rating | null>(null);
   const [notes, setNotes] = useState('');
-  const [notesOpen, setNotesOpen] = useState(false);
+  // Who ate carries over to the next dish: the same people are at the table.
+  const [eaters, setEaters] = useState<string[]>([]);
   const [saving, setSaving] = useState<SaveMode | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Set when Save was tapped with something missing, so the hint turns into a warning.
+  const [nudged, setNudged] = useState(false);
   const [loggedHere, setLoggedHere] = useState(0);
-  const [formKey, setFormKey] = useState(0);
-  const [justSaved, setJustSaved] = useState(false);
 
   useEffect(() => {
     return () => {
       if (previewUrl) URL.revokeObjectURL(previewUrl);
     };
   }, [previewUrl]);
-
-  useEffect(() => {
-    if (!justSaved) return;
-    const timer = window.setTimeout(() => setJustSaved(false), SAVED_CONFIRM_MS);
-    return () => window.clearTimeout(timer);
-  }, [justSaved]);
 
   function requestLocation() {
     if (!navigator.geolocation) return;
@@ -123,13 +119,13 @@ export function QuickLogDrawer({
       .finally(() => setLocating(false));
   }
 
-  // On open: a locked place (from a detail page) or a place logged in the last two hours wins;
-  // otherwise find where the phone is and offer what is around it.
+  // On open: a locked place (from a detail page) wins; otherwise find where the phone is and
+  // offer the places around it, logged or not.
   useEffect(() => {
     if (!open) return;
     // Each opening starts clean: no half-typed dish, and no places found at the last stop.
     resetDishFields();
-    setJustSaved(false);
+    setEaters([]);
     setLoggedHere(0);
     setQuery('');
     setUserCoords(null);
@@ -141,19 +137,11 @@ export function QuickLogDrawer({
       setPicking(false);
       return;
     }
-    const sticky = readStickyRestaurant();
-    const stillExists = sticky ? restaurants.find((r) => r.id === sticky.id) : undefined;
-    if (stillExists) {
-      setSelected(targetOf(stillExists));
-      setPicking(false);
-      return;
-    }
-
     setSelected(null);
     setPicking(true);
     autoPickArmed.current = true;
     requestLocation();
-    // Only a new opening (or a new locked place) restarts this; list refreshes after a save must not.
+    // Only a new opening (or a new locked place) restarts this.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, lockedRestaurant]);
 
@@ -233,8 +221,8 @@ export function QuickLogDrawer({
     setDishName('');
     setRating(null);
     setNotes('');
-    setNotesOpen(false);
     setError(null);
+    setNudged(false);
     if (cameraInputRef.current) cameraInputRef.current.value = '';
     if (libraryInputRef.current) libraryInputRef.current.value = '';
   }
@@ -257,22 +245,12 @@ export function QuickLogDrawer({
     if (libraryInputRef.current) libraryInputRef.current.value = '';
   }
 
-  function openNote() {
-    // Mount the field inside the tap so iOS still treats the focus as user-initiated and raises the keyboard.
-    flushSync(() => setNotesOpen(true));
-    noteRef.current?.focus();
-  }
-
   async function handleSave(mode: SaveMode) {
     if (saving) return;
     const target = selected ?? (typedName ? { name: typedName, area: newPlaceArea } : null);
-    if (!target) {
-      setError('Pick the restaurant first.');
-      setPicking(true);
-      return;
-    }
-    if (!rating) {
-      setError('Tap a rating from 1 to 5.');
+    if (!target || !rating) {
+      setNudged(true);
+      if (!target) setPicking(true);
       return;
     }
 
@@ -291,14 +269,10 @@ export function QuickLogDrawer({
         name: dishName.trim(),
         rating,
         notes: notes.trim() || null,
+        loggedBy: formatEaters(eaters),
         photo: photoBlob,
       });
       const place = result.restaurant;
-      writeStickyRestaurant({
-        id: place.id,
-        name: place.name,
-        area: place.area,
-      });
       setSelected({
         id: place.id,
         name: place.name,
@@ -310,27 +284,31 @@ export function QuickLogDrawer({
       setPicking(false);
       setQuery('');
       onDishSaved();
-
-      if (mode === SaveMode.next) {
-        setLoggedHere((n) => n + 1);
-        setJustSaved(true);
-        setFormKey((k) => k + 1);
-        resetDishFields();
-      } else {
-        toast.add({
-          type: 'success',
-          title: 'Saved',
-          description: `${dishName.trim() || 'Dish'} (${rating}/5) at ${place.name}`,
-        });
-        resetDishFields();
-        onOpenChange(false);
-      }
+      toast.add({
+        type: 'success',
+        title: 'Saved',
+        description: `${dishName.trim() || 'Dish'} (${rating}/5) at ${place.name}`,
+        actionProps: {
+          children: 'View',
+          onClick: () => {
+            onOpenChange(false);
+            onViewPlace(place.id);
+          },
+        },
+      });
+      resetDishFields();
+      if (mode === SaveMode.next) setLoggedHere((n) => n + 1);
+      else onOpenChange(false);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to save dish.');
     } finally {
       setSaving(null);
     }
   }
+
+  const missing =
+    !selected && !typedName ? 'Pick a restaurant to save' : rating === null ? 'Tap a rating to save' : null;
+  const hint = missing ?? `Saving to ${selected?.name ?? typedName}`;
 
   const placeMeta = selected
     ? [selected.area, loggedHere > 0 ? `${loggedHere} logged now` : null].filter(Boolean).join(' · ')
@@ -345,7 +323,7 @@ export function QuickLogDrawer({
           </Drawer.Header>
 
           <Drawer.Body>
-            <div className="dl-log-form">
+            <div className="dl-log-form" ref={formRef}>
               <AnimatePresence initial={false}>
                 {error && (
                   <Presence key="error" expand collapse>
@@ -354,62 +332,60 @@ export function QuickLogDrawer({
                 )}
               </AnimatePresence>
 
-              <AnimatePresence mode="popLayout" initial={false}>
-                {selected && !picking ? (
-                  <Presence key="place" kind="glass">
-                    <ListGroup>
-                      <ListRow
-                        title={selected.name}
-                        meta={placeMeta}
-                        icon={<MapPin size={18} weight="fill" />}
-                        end={
-                          lockedRestaurant ? undefined : (
-                            <Button variant="ghost" size="sm" onClick={startPicking}>
-                              Change
-                            </Button>
-                          )
-                        }
-                      />
-                    </ListGroup>
-                  </Presence>
-                ) : (
-                  <Presence key="picker" kind="glass" className="dl-picker">
-                    <SearchInput value={query} onChange={editQuery} label="Restaurant name" />
-                    {locating && suggestions.length === 0 ? (
-                      <Skeleton shape="text" lines={3} />
-                    ) : (
-                      (suggestions.length > 0 || showNewPlaceRow) && (
-                        <ListGroup>
-                          {suggestions.map((s) => (
-                            <ListRow
-                              key={s.key}
-                              title={s.target.name}
-                              meta={s.target.area}
-                              value={s.distanceMeters === null ? undefined : formatDistanceMeters(s.distanceMeters)}
-                              icon={s.logged ? <ForkKnife size={18} /> : <MapPin size={18} />}
-                              iconTone={s.logged ? 'accent' : 'neutral'}
-                              onClick={() => selectTarget(s.target)}
-                            />
-                          ))}
-                          {showNewPlaceRow && (
-                            <ListRow
-                              title={`Add "${typedName}"`}
-                              meta={`New place in ${newPlaceArea}`}
-                              icon={<Plus size={18} weight="bold" />}
-                              onClick={() =>
-                                selectTarget({
-                                  name: typedName,
-                                  area: newPlaceArea,
-                                })
-                              }
-                            />
-                          )}
-                        </ListGroup>
-                      )
-                    )}
-                  </Presence>
-                )}
-              </AnimatePresence>
+              {selected && !picking ? (
+                <div>
+                  <ListGroup>
+                    <ListRow
+                      title={selected.name}
+                      meta={placeMeta}
+                      icon={<MapPin size={18} weight="fill" />}
+                      end={
+                        lockedRestaurant ? undefined : (
+                          <Button variant="ghost" size="sm" onClick={startPicking}>
+                            Change
+                          </Button>
+                        )
+                      }
+                    />
+                  </ListGroup>
+                </div>
+              ) : (
+                <div className="dl-picker">
+                  <SearchInput value={query} onChange={editQuery} label="Restaurant name" />
+                  {locating && suggestions.length === 0 ? (
+                    <Skeleton shape="text" lines={3} />
+                  ) : (
+                    (suggestions.length > 0 || showNewPlaceRow) && (
+                      <ListGroup className="dl-suggestions">
+                        {suggestions.map((s) => (
+                          <ListRow
+                            key={s.key}
+                            title={s.target.name}
+                            meta={s.target.area}
+                            value={s.distanceMeters === null ? undefined : formatDistanceMeters(s.distanceMeters)}
+                            icon={s.logged ? <ForkKnife size={18} /> : <MapPin size={18} />}
+                            iconTone={s.logged ? 'accent' : 'neutral'}
+                            onClick={() => selectTarget(s.target)}
+                          />
+                        ))}
+                        {showNewPlaceRow && (
+                          <ListRow
+                            title={`Add "${typedName}"`}
+                            meta={`New place in ${newPlaceArea}`}
+                            icon={<Plus size={18} weight="bold" />}
+                            onClick={() =>
+                              selectTarget({
+                                name: typedName,
+                                area: newPlaceArea,
+                              })
+                            }
+                          />
+                        )}
+                      </ListGroup>
+                    )
+                  )}
+                </div>
+              )}
 
               <input
                 ref={cameraInputRef}
@@ -429,114 +405,96 @@ export function QuickLogDrawer({
                 onChange={(e) => void handlePhotoChange(e)}
               />
 
-              <BlurCrossfade swapKey={formKey}>
-                <div className="dl-log-fields">
-                  {previewUrl ? (
-                    <Container variant="panel" className="dl-photo-compact-bar">
-                      <img src={previewUrl} alt="Dish preview" className="dl-photo-compact-thumb" />
-                      <div className="dl-photo-compact-actions">
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          icon={<Camera size={16} />}
-                          onClick={() => cameraInputRef.current?.click()}
-                        >
-                          Retake
-                        </Button>
-                        <Button variant="ghost" size="sm" icon={<Trash size={16} />} onClick={clearPhoto}>
-                          Remove
-                        </Button>
-                      </div>
-                    </Container>
-                  ) : (
-                    <div className="dl-photo-actions">
+              <div className="dl-log-fields">
+                {previewUrl ? (
+                  <Container variant="panel" className="dl-photo-compact-bar">
+                    <img src={previewUrl} alt="Dish preview" className="dl-photo-compact-thumb" />
+                    <div className="dl-photo-compact-actions">
                       <Button
                         variant="secondary"
-                        size="md"
-                        icon={<Camera size={18} />}
+                        size="sm"
+                        icon={<Camera size={16} />}
                         onClick={() => cameraInputRef.current?.click()}
                       >
-                        Take photo
+                        Retake
                       </Button>
-                      <Button
-                        variant="secondary"
-                        size="md"
-                        icon={<Images size={18} />}
-                        onClick={() => libraryInputRef.current?.click()}
-                      >
-                        Library
+                      <Button variant="ghost" size="sm" icon={<Trash size={16} />} onClick={clearPhoto}>
+                        Remove
                       </Button>
                     </div>
-                  )}
-
-                  <RatingPicker value={rating} onChange={setRating} disabled={saving !== null} />
-
-                  <div className="dl-dish-input-row">
-                    <div className="dl-toolbar-grow">
-                      <TextField
-                        placeholder="Dish name (optional)"
-                        aria-label="Dish name"
-                        value={dishName}
-                        onChange={(e) => setDishName(e.target.value)}
-                        disabled={saving !== null}
-                      />
-                    </div>
-                    {!notesOpen && (
-                      <Button variant="ghost" size="sm" icon={<Note size={16} />} onClick={openNote}>
-                        Note
-                      </Button>
-                    )}
+                  </Container>
+                ) : (
+                  <div className="dl-photo-actions">
+                    <Button
+                      variant="secondary"
+                      size="md"
+                      icon={<Camera size={18} />}
+                      onClick={() => cameraInputRef.current?.click()}
+                    >
+                      Take photo
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="md"
+                      icon={<Images size={18} />}
+                      onClick={() => libraryInputRef.current?.click()}
+                    >
+                      Library
+                    </Button>
                   </div>
+                )}
 
-                  <AnimatePresence initial={false}>
-                    {notesOpen && (
-                      <Presence key="note" expand collapse>
-                        <TextField
-                          ref={noteRef}
-                          multiline
-                          rows={2}
-                          aria-label="Note"
-                          placeholder="What made it good or bad?"
-                          value={notes}
-                          onChange={(e) => setNotes(e.target.value)}
-                          disabled={saving !== null}
-                        />
-                      </Presence>
-                    )}
-                  </AnimatePresence>
-                </div>
-              </BlurCrossfade>
+                <RatingPicker value={rating} onChange={setRating} disabled={saving !== null} />
 
-              <div className="dl-action-pair">
-                <Button
-                  variant="secondary"
-                  size="lg"
-                  loading={saving === SaveMode.next}
-                  disabled={rating === null || saving !== null}
-                  onClick={() => void handleSave(SaveMode.next)}
-                >
-                  <BlurCrossfade swapKey={justSaved ? 'saved' : 'next'}>
-                    {justSaved ? (
-                      <span className="dl-button-label">
-                        <Check size={18} weight="bold" aria-hidden="true" /> Saved
-                      </span>
-                    ) : (
-                      'Next dish'
-                    )}
-                  </BlurCrossfade>
-                </Button>
-                <Button
-                  variant="primary"
-                  size="lg"
-                  loading={saving === SaveMode.close}
-                  disabled={rating === null || saving !== null}
-                  onClick={() => void handleSave(SaveMode.close)}
-                >
-                  Save
-                </Button>
+                <TextField
+                  placeholder="Dish name (optional)"
+                  aria-label="Dish name"
+                  value={dishName}
+                  onChange={(e) => setDishName(e.target.value)}
+                  disabled={saving !== null}
+                />
+
+                <WhoAtePicker value={eaters} onChange={setEaters} disabled={saving !== null} />
+
+                <TextField
+                  multiline
+                  rows={2}
+                  aria-label="Note"
+                  placeholder="Note (optional)"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  disabled={saving !== null}
+                />
               </div>
             </div>
           </Drawer.Body>
+          <div className="dl-log-footer">
+            <p className="dl-log-hint" data-tone={nudged && missing ? 'danger' : undefined} aria-live="polite">
+              {hint}
+            </p>
+            <div className="dl-action-pair">
+              <Button
+                variant="secondary"
+                size="lg"
+                loading={saving === SaveMode.close}
+                aria-disabled={missing !== null || undefined}
+                disabled={saving !== null}
+                onClick={() => void handleSave(SaveMode.close)}
+              >
+                Save & close
+              </Button>
+              <Button
+                variant="primary"
+                size="lg"
+                loading={saving === SaveMode.next}
+                aria-disabled={missing !== null || undefined}
+                disabled={saving !== null}
+                onClick={() => void handleSave(SaveMode.next)}
+              >
+                Next dish
+              </Button>
+            </div>
+          </div>
         </Drawer.Content>
       </BaseDrawer.VirtualKeyboardProvider>
     </Drawer.Root>

@@ -3,7 +3,6 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Toast } from '../components/overlays/Toast';
 import * as api from '../domain/api';
-import { clearStickyRestaurant, writeStickyRestaurant } from '../domain/stickySession';
 import type { RestaurantWithDishes } from '../domain/types';
 import { QuickLogDrawer } from '../pages/QuickLogDrawer';
 
@@ -39,15 +38,10 @@ describe('QuickLogDrawer', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
-    clearStickyRestaurant();
+    window.localStorage.clear();
   });
 
-  it('saves to the newly typed place after Change, not the remembered one', async () => {
-    writeStickyRestaurant({
-      id: tavern.id,
-      name: tavern.name,
-      area: tavern.area,
-    });
+  it('saves a typed place with who ate it, and Next dish keeps the eaters for the next plate', async () => {
     vi.spyOn(api, 'fetchNearby').mockResolvedValue({
       currentArea: null,
       loggedNearby: [],
@@ -83,19 +77,47 @@ describe('QuickLogDrawer', () => {
 
     render(
       <Toast.Provider>
-        <QuickLogDrawer open onOpenChange={() => {}} restaurants={[tavern]} onDishSaved={() => {}} />
+        <QuickLogDrawer
+          open
+          onOpenChange={() => {}}
+          restaurants={[tavern]}
+          onDishSaved={() => {}}
+          onViewPlace={() => {}}
+        />
       </Toast.Provider>,
     );
 
-    await user.click(await screen.findByRole('button', { name: 'Change' }));
-    await user.type(screen.getByLabelText('Restaurant name'), 'Corner Pho');
+    await user.type(await screen.findByLabelText('Restaurant name'), 'Corner Pho');
     await user.click(screen.getByRole('button', { name: 'Rate 5 out of 5' }));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Diana' }));
+    await user.click(screen.getByRole('button', { name: 'Add someone' }));
+    await user.type(screen.getByLabelText('Name'), 'Grandma');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    await user.click(screen.getByRole('button', { name: 'Next dish' }));
 
     await waitFor(() => expect(createDish).toHaveBeenCalledTimes(1));
     expect(createDish.mock.calls[0]?.[0]).toMatchObject({
       restaurantId: undefined,
       restaurantName: 'Corner Pho',
+      loggedBy: 'Diana, Grandma',
     });
+    // Next dish stays open for another plate, and added guests are kept for one week.
+    expect(await screen.findByRole('button', { name: 'Next dish' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Diana' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Grandma' })).toHaveAttribute('aria-pressed', 'true');
+    expect(window.localStorage.getItem('dishbook.family.extra')).toContain('Grandma');
+
+    // Added guests can be deleted directly with one tap, and opening + turns it into a close control.
+    await user.click(screen.getByRole('button', { name: 'Remove Grandma' }));
+    expect(screen.queryByRole('button', { name: 'Grandma' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Add someone' }));
+    await user.click(screen.getByRole('button', { name: 'Close add person' }));
+    await waitFor(() => expect(screen.queryByLabelText('Name')).not.toBeInTheDocument());
+
+    // Select all picks all four core family members without needing an Everyone chip.
+    await user.click(screen.getByRole('button', { name: 'Select all' }));
+    for (const member of ['Jonah', 'Elijah', 'Danny', 'Diana']) {
+      expect(screen.getByRole('button', { name: member })).toHaveAttribute('aria-pressed', 'true');
+    }
   });
 });

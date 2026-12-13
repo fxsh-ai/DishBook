@@ -1,7 +1,79 @@
 /* Dishbook layout and culinary surfaces, strictly backed by app-kit semantic tokens. */
 
+/* Native Apple spring sheet curve with gentle start from below the bottom URL bar. */
+:root {
+  --ov-ease-sheet: cubic-bezier(0.32, 0.14, 0.2, 1);
+  --ov-sheet-duration: 440ms;
+  --dl-spring-sheet: linear(
+    0,
+    0.008 4%,
+    0.032 8%,
+    0.074 12.5%,
+    0.135 17%,
+    0.214 21.5%,
+    0.308 26%,
+    0.412 31%,
+    0.518 36%,
+    0.62 41.5%,
+    0.712 47%,
+    0.79 53%,
+    0.854 59%,
+    0.903 65.5%,
+    0.94 72%,
+    0.965 78.5%,
+    0.982 85%,
+    0.992 91.5%,
+    0.998 96.5%,
+    1
+  );
+}
+
+/* Override Base UI's calc(var()+var()) rest transform with pure translate3d so iOS Safari always runs
+   the GPU spring transition cleanly from below the URL bar (100% + 80px) to 0% and back. */
+.ov-sheet {
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+  transition: transform 440ms var(--ov-ease-sheet);
+  transition: transform 440ms var(--dl-spring-sheet);
+}
+
+.ov-sheet[data-starting-style],
+.ov-sheet[data-ending-style] {
+  transform: translate3d(0, calc(100% + 80px), 0);
+}
+
+.ov-sheet[data-ending-style] {
+  transition: transform 300ms cubic-bezier(0.36, 0.05, 0.65, 1);
+}
+
+.ov-backdrop[data-sheet] {
+  transition: opacity 320ms cubic-bezier(0.32, 0.14, 0.2, 1);
+}
+
+.ov-backdrop[data-sheet][data-ending-style] {
+  transition: opacity 280ms cubic-bezier(0.36, 0.05, 0.65, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ov-sheet,
+  .ov-sheet[data-ending-style] {
+    transition: opacity var(--duration-fast) var(--ease-out);
+  }
+}
+
+/* Allow native pull-to-refresh on the document while keeping short pages from accidental scroll. */
+html,
+body {
+  overscroll-behavior-y: auto;
+}
+
+body {
+  min-height: 100dvh;
+}
+
 .dl-shell {
   min-height: 100dvh;
+  overflow-x: clip;
   background: var(--color-bg);
   color: var(--color-fg);
   padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
@@ -10,6 +82,7 @@
 .dl-page {
   max-width: 44rem;
   margin: 0 auto;
+  overflow-x: clip;
   padding: calc(var(--space-4) + env(safe-area-inset-top, 0px)) var(--space-4) var(--space-6);
   display: flex;
   flex-direction: column;
@@ -54,27 +127,120 @@
   gap: var(--space-3);
 }
 
-.dl-toolbar-grow {
+.dl-drive-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.dl-drive-chips {
   flex: 1;
-  min-width: 0;
+  min-inline-size: 0;
+  gap: var(--space-1);
+}
+
+.dl-drive-stepper-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.dl-drive-stepper .kit-number-group {
+  inline-size: 7.5rem;
+  min-block-size: 2.75rem;
+  border-radius: var(--radius-full);
+}
+
+.dl-drive-stepper .kit-number-step {
+  inline-size: 2.35rem;
+  border-radius: var(--radius-full);
+}
+
+/* 16px prevents iOS Safari from auto-zooming on focus; pad right for the static "m" unit suffix. */
+.dl-drive-stepper .kit-number-input {
+  font-size: var(--text-base);
+  font-weight: var(--font-weight-medium);
+  padding-inline: 0 0.85rem;
+}
+
+.dl-drive-unit {
+  position: absolute;
+  top: 50%;
+  inset-inline-end: 2.7rem;
+  transform: translateY(-50%);
+  pointer-events: none;
+  font-size: var(--text-base);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-fg);
+}
+
+.dl-drive-stepper-wrap[data-active='true'] .kit-number-group {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
+.dl-drive-stepper-wrap[data-active='true'] .kit-number-step,
+.dl-drive-stepper-wrap[data-active='true'] .dl-drive-unit {
+  color: var(--color-accent-text);
+}
+
+.dl-region-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-block: var(--space-4) var(--space-2);
+}
+
+.dl-region-header-row .dl-region-header {
+  margin-block: 0;
 }
 
 .dl-restaurant-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
 }
 
+.dl-restaurant-item {
+  display: block;
+}
+
 .dl-restaurant-card {
+  position: relative;
   width: 100%;
   text-align: left;
   padding: var(--space-4);
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
+/* Full-card tap target sits behind the scrollable photo strip so horizontal photo swipes stay native on iOS. */
+.dl-restaurant-card-trigger {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border-radius: inherit;
+  background: transparent;
+  --press-scale-value: 1;
+}
+
+.dl-restaurant-card:has(.dl-restaurant-card-trigger:active) {
+  transform: scale(0.985);
 }
 
 .dl-restaurant-head {
+  position: relative;
+  z-index: 2;
+  pointer-events: none;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -112,9 +278,15 @@
 }
 
 .dl-photo-strip {
+  position: relative;
+  z-index: 2;
   display: flex;
   gap: var(--space-2);
   overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
   width: 100%;
   scrollbar-width: none;
 }
@@ -127,6 +299,7 @@
   position: relative;
   flex: 0 0 6.25rem;
   height: 6.25rem;
+  scroll-snap-align: start;
   border-radius: var(--radius-xs);
   overflow: hidden;
   background: var(--color-surface-sunken);
@@ -149,10 +322,21 @@
 }
 
 .dl-dish-pills {
+  position: relative;
+  z-index: 2;
+  pointer-events: none;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
   width: 100%;
+  min-width: 0;
+}
+
+.dl-dish-pills .kit-badge {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .dl-dish-name {
@@ -230,6 +414,20 @@
   word-break: break-word;
 }
 
+.dl-detail-dish-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin-top: 2px;
+}
+
+.dl-eater-pill {
+  font-size: 0.7rem;
+  line-height: 1.2;
+  padding: 2px var(--space-2);
+}
+
 /* Docked bottom quick-log action */
 .dl-dock {
   position: fixed;
@@ -243,15 +441,21 @@
   pointer-events: none;
 }
 
-.dl-dock-inner {
+.dl-dock-btn {
   pointer-events: auto;
-  width: 100%;
-  max-width: 22rem;
+  box-shadow: var(--shadow-lg);
 }
 
-.dl-dock-btn {
-  width: 100%;
-  box-shadow: var(--shadow-lg);
+.dl-top-btn-wrap {
+  position: absolute;
+  inset-inline-end: var(--space-4);
+  inset-block-end: calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+  pointer-events: auto;
+}
+
+.dl-top-btn {
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-lg), inset 0 0 0 0.5px var(--color-border);
 }
 
 /* Quick Log Drawer internals (compact, no-scroll on mobile) */
@@ -286,12 +490,6 @@
 }
 
 .dl-photo-compact-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.dl-dish-input-row {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -441,23 +639,6 @@
   display: block;
 }
 
-/* The dock slides away while scrolling down and returns on any scroll up. */
-.dl-dock-inner {
-  transition: transform var(--duration-slow) var(--ease-out), opacity var(--duration-base) var(--ease-out);
-}
-
-.dl-dock[data-hidden] .dl-dock-inner {
-  transform: translateY(calc(100% + var(--space-6)));
-  opacity: 0;
-  pointer-events: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dl-dock[data-hidden] .dl-dock-inner {
-    transform: none;
-  }
-}
-
 .dl-region-header {
   margin-block: var(--space-5) var(--space-2);
 }
@@ -469,19 +650,229 @@
   gap: var(--space-3);
 }
 
-.dl-button-label {
-  display: inline-flex;
+/* Phone: extend the sheet surface below bottom: 0 so Safari's floating URL bar area matches
+   the sheet surface instead of showing the dark backdrop underneath. */
+@media (width < 40rem) {
+  .ov-sheet {
+    margin-block-end: -80px;
+    padding-block-end: calc(80px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .dl-log-sheet {
+    block-size: calc(100dvh - env(safe-area-inset-top, 0px) - var(--space-4) + 80px);
+    max-block-size: calc(100dvh - env(safe-area-inset-top, 0px) - var(--space-4) + 80px);
+  }
+}
+
+/* The log sheet already has a pinned footer and safe-area padding on the sheet itself;
+   avoid extra body padding that creates accidental scroll when the form fits. */
+.dl-log-sheet .ov-sheet-body {
+  padding-block-end: var(--space-3);
+}
+
+.dl-log-sheet .dl-log-form {
+  padding-bottom: 0;
+}
+
+/* Keep a swipe-dismissed sheet pinned below the bottom URL bar while Base UI finishes unmounting it. */
+.ov-sheet[data-swipe-closing='true'] {
+  transform: translate3d(0, calc(100% + 80px), 0) !important;
+  transition: none !important;
+}
+
+.ov-backdrop[data-swipe-closing='true'] {
+  opacity: 0 !important;
+  transition: none !important;
+}
+
+.dl-log-footer {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-5) var(--space-3);
+  border-top: 1px solid var(--color-separator);
+}
+
+/* Always one line tall, so the buttons never move when the hint changes. */
+.dl-log-hint {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+  color: var(--color-fg-muted);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color var(--duration-base) var(--ease-out);
+}
+
+.dl-log-hint[data-tone='danger'] {
+  color: var(--color-danger-text);
+}
+
+.dl-log-footer [aria-disabled='true'] {
+  opacity: 0.55;
+}
+
+/* Up to ~2.5 rows show inside the suggestion box so the log sheet itself never needs scrolling. */
+.dl-suggestions {
+  max-block-size: calc(52px * 2.6);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Grouped rows highlight in place like a settings list; scaling them drew a second edge. */
+.dl-suggestions .list-row {
+  --press-scale-value: 1;
+}
+
+.dl-suggestions .list-row:active {
+  background: var(--color-fill);
+}
+
+.dl-who-ate {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.dl-who-ate-head {
+  display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.dl-who-ate-label {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-fg-muted);
+}
+
+.dl-who-ate-all {
+  margin-inline-end: calc(var(--space-2) * -1);
+}
+
+.dl-who-ate-row,
+.dl-who-ate-add {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.dl-who-ate-row .kit-chip-group {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+/* Fit the four core family names on one phone line without sideways scroll. */
+.dl-who-ate-chips {
   gap: var(--space-1);
 }
 
-/* When the keyboard opens, iOS scrolls the page and lifts the sheet off the bottom edge.
- * A shadow copy of the sheet surface, starting below the rounded top, fills that gap. */
-@media (width < 40rem) {
-  .dl-log-sheet {
-    box-shadow:
-      var(--shadow-overlay),
-      inset 0 0.5px 0 var(--color-separator),
-      0 calc(100vh + var(--space-10)) 0 100vh var(--color-surface-overlay);
-  }
+.dl-who-ate-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.dl-who-ate-add .text-field,
+.dl-who-ate-add > :first-child {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.dl-who-ate-guests {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.dl-who-ate-guest {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-inline-start: var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-sunken);
+  color: var(--color-fg-muted);
+  font-size: var(--text-xs);
+}
+
+/* Big cards press lightly and settle without the overshoot small buttons use. */
+.dl-restaurant-card,
+.dl-detail-dish-card {
+  --press-scale-value: 0.985;
+  --press-up-transition: transform var(--duration-fast) var(--ease-out);
+}
+
+/* Fixed full-screen sliding overlay + scrim for restaurant detail: leaves the browse page untouched underneath. */
+.dl-detail-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 49;
+  background: light-dark(oklch(0.15 0.01 255 / 0.18), oklch(0 0 0 / 0.42));
+  will-change: opacity;
+}
+
+.dl-detail-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow-y: auto;
+  overflow-x: clip;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  background: var(--color-bg);
+  padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+  will-change: transform;
+}
+
+/* Left-edge-only shadow during swipe-back so no top border or inset highlight line ever appears at y=0. */
+[data-swipe-back-page][data-swipe-active='true'] {
+  box-shadow: -12px 0 32px -4px light-dark(oklch(0.2 0.01 255 / 0.16), oklch(0 0 0 / 0.48));
+}
+
+/* One-line chip rows: scroll sideways only when needed (e.g. guests in WhoAtePicker), and pad inline
+   so the corner checkmark badge on the last chip is never clipped by the scroll container. */
+.dl-chip-row {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-block: var(--space-1);
+  padding-inline: var(--space-1) var(--space-2);
+}
+
+.dl-chip-row .kit-chip {
+  flex: none;
+  padding-inline: var(--space-3);
+}
+
+/* Drive presets (10/20/30 min) always fit beside the inline stepper with zero sideways scroll. */
+.dl-chip-row.dl-drive-chips {
+  overflow-x: visible;
+  padding-inline: 0;
+}
+
+.dl-chip-row.dl-drive-chips .kit-chip {
+  flex: 1 1 0;
+  justify-content: center;
+  padding-inline: var(--space-2);
+}
+
+.dl-chip-row.dl-who-ate-chips .kit-chip {
+  padding-inline: var(--space-2);
+}
+
+.dl-chip-row [data-testid='chip-check'] {
+  position: absolute;
+  inset-block-start: calc(var(--space-1) * -1);
+  inset-inline-end: calc(var(--space-1) * -1);
+  inline-size: var(--space-4);
+  block-size: var(--space-4);
+  padding: 2px;
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
 }

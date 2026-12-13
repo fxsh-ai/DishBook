@@ -52,19 +52,19 @@ describe('groupByRegion', () => {
     ];
     const regions = groupByRegion(places, HOME);
 
-    expect(regions.map((r) => r.label)).toEqual(['Near you', 'East Village']);
+    expect(regions.map((r) => r.label)).toEqual(['Paramus area', 'East Village']);
     expect(regions[0]?.places.map((p) => p.id)).toEqual(['b', 'c', 'd']);
     expect(regions[0]?.home).toBe(true);
   });
 
-  it('names only the closest region "Near you" when the user sits between two', () => {
+  it('puts only the closest region first when the user sits between two', () => {
     const fortLee = { lat: 40.8509, lng: -73.9701 };
     const regions = groupByRegion(
       [restaurant('a', 'Tavern', 'Paramus', 40.93, -74.06), restaurant('b', 'Sylvia', 'Harlem', 40.81, -73.95)],
       fortLee,
     );
 
-    expect(regions.map((r) => r.label)).toEqual(['Near you', 'Paramus']);
+    expect(regions.map((r) => r.label)).toEqual(['Harlem', 'Paramus']);
     expect(regions[0]?.places.map((p) => p.id)).toEqual(['b']);
   });
 
@@ -109,21 +109,73 @@ describe('groupByRegion', () => {
 });
 
 describe('rankPlaceSuggestions', () => {
-  it('ranks typed matches by distance and lets a logged place win over its map duplicate', () => {
+  it('shows only typed matches within 0.1 mi, and a logged place wins over its map duplicate', () => {
     const logged = restaurant('r1', 'Kfood', 'Paramus', HOME.lat + 5 * M11, HOME.lng);
     const result = rankPlaceSuggestions({
       query: 'k',
       user: HOME,
       nearby: null,
-      textMatches: [external('far', 'Kbbq Far', 900), external('dup', 'Kfood', 60), external('near', 'Kimchi', 200)],
+      textMatches: [
+        external('far', 'Kbbq Far', 900),
+        external('dup', 'Kfood', 60),
+        external('door', 'Kebab', 140),
+        external('near', 'Kimchi', 200),
+      ],
       restaurants: [logged],
     });
 
-    expect(result.map((s) => s.target.name)).toEqual(['Kfood', 'Kimchi', 'Kbbq Far']);
+    expect(result.map((s) => s.target.name)).toEqual(['Kfood', 'Kebab']);
     expect(result[0]?.logged).toBe(true);
   });
 
-  it('falls back to recent places when there is no query and no location', () => {
+  it('ranks every typed match nearest first when none is within 0.1 mi', () => {
+    const result = rankPlaceSuggestions({
+      query: 'k',
+      user: HOME,
+      nearby: null,
+      textMatches: [external('far', 'Kbbq Far', 900), external('near', 'Kimchi', 200)],
+      restaurants: [],
+    });
+    expect(result.map((s) => s.target.name)).toEqual(['Kimchi', 'Kbbq Far']);
+  });
+
+  it('suggests nearby map places nearest first and skips far places', () => {
+    const loggedFar = {
+      ...restaurant('r1', 'Old Favorite', 'Paramus', HOME.lat + (1300 / 11.1) * M11, HOME.lng),
+      distanceMeters: 1300,
+    };
+    const result = rankPlaceSuggestions({
+      query: '',
+      user: HOME,
+      nearby: {
+        currentArea: 'Paramus',
+        loggedNearby: [loggedFar],
+        externalNearby: [external('b', 'Bistro', 900), external('a', 'Diner', 300), external('c', 'Cafe', 450)],
+        source: 'google',
+      },
+      textMatches: [],
+      restaurants: [loggedFar],
+    });
+    expect(result.map((s) => s.target.name)).toEqual(['Diner', 'Cafe']);
+  });
+
+  it('drops far places when the user is sitting in one', () => {
+    const result = rankPlaceSuggestions({
+      query: '',
+      user: HOME,
+      nearby: {
+        currentArea: 'Paramus',
+        loggedNearby: [],
+        externalNearby: [external('far', 'Far', 1300), external('here', 'Here', 20), external('door', 'Next Door', 90)],
+        source: 'google',
+      },
+      textMatches: [],
+      restaurants: [],
+    });
+    expect(result.map((s) => s.target.name)).toEqual(['Here', 'Next Door']);
+  });
+
+  it('shows no unasked suggestions when there is no query and no location', () => {
     const recents = ['a', 'b', 'c', 'd', 'e'].map((id) => restaurant(id, id, 'Paramus', null, null));
     const result = rankPlaceSuggestions({
       query: '',
@@ -132,7 +184,7 @@ describe('rankPlaceSuggestions', () => {
       textMatches: [],
       restaurants: recents,
     });
-    expect(result.map((s) => s.target.id)).toEqual(['a', 'b', 'c', 'd']);
+    expect(result).toEqual([]);
   });
 });
 

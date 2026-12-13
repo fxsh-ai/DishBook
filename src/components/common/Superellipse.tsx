@@ -46,6 +46,8 @@ export interface MeasuredSuperellipseClipOptions {
   cornerSmoothing?: number;
   exponent?: number;
   clip?: boolean;
+  /** Skip ResizeObserver + flushSync when neither clipPath nor SuperellipseBorder needs measured geometry. */
+  measure?: boolean;
   defaultWidth?: number;
   defaultHeight?: number;
   width?: number;
@@ -68,6 +70,7 @@ export function useMeasuredSuperellipseClip<T extends HTMLElement = HTMLDivEleme
     cornerRadius,
     cornerSmoothing = 1,
     clip = true,
+    measure: shouldMeasure = clip,
     defaultWidth = 240,
     defaultHeight = 80,
     width: explicitW,
@@ -81,7 +84,7 @@ export function useMeasuredSuperellipseClip<T extends HTMLElement = HTMLDivEleme
 
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || !shouldMeasure) return;
     const measure = () => {
       const size = layoutBox(el);
       const w = explicitW ?? size.w;
@@ -96,11 +99,13 @@ export function useMeasuredSuperellipseClip<T extends HTMLElement = HTMLDivEleme
     const observer = new ResizeObserver(() => flushSync(measure));
     observer.observe(el);
     return () => observer.disconnect();
-  }, [explicitW, explicitH]);
+  }, [explicitW, explicitH, shouldMeasure]);
 
   const resolvedR = cornerRadius ?? resolveSuperellipseRadiusPx(radiusToken, radiusPx);
   const smoothing = typeof cornerSmoothing === 'number' ? cornerSmoothing : 0.6;
-  const figmaPath = getContinuousSquirclePath(Math.max(1, box.w), Math.max(1, box.h), resolvedR, 0, 0, smoothing);
+  const figmaPath = shouldMeasure
+    ? getContinuousSquirclePath(Math.max(1, box.w), Math.max(1, box.h), resolvedR, 0, 0, smoothing)
+    : undefined;
 
   const svgPath = figmaPath;
   const clipPath = clip ? `path("${figmaPath}")` : undefined;
@@ -238,6 +243,7 @@ export const Superellipse = React.forwardRef<HTMLDivElement, SuperellipseProps>(
       cornerSmoothing,
       exponent,
       clip,
+      measure: clip || Boolean(borderColor),
     });
 
     const resolvedR = cornerRadius ?? resolveSuperellipseRadiusPx(radiusToken, radiusPx);

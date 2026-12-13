@@ -2,7 +2,7 @@ export interface Dish {
   id: string;
   restaurantId: string;
   name: string;
-  rating: number;
+  rating: number | null;
   notes: string | null;
   photoUrl: string | null;
   loggedBy: string | null;
@@ -86,19 +86,16 @@ export function getRatingDefinition(rating: number): RatingDefinition {
   return found ?? RATING_DEFINITIONS[2]!;
 }
 
-export interface DriveRadiusOption {
-  value: '5' | '10' | '20' | '30';
-  label: string;
-  maxMeters: number;
-}
+/** Drive-time chips on the list; Other lets the user set their own minutes. */
+export const DRIVE_MINUTE_OPTIONS = [10, 20, 30] as const;
 
-// Suburban driving speed approximations (~25-35 mph)
-export const DRIVE_RADIUS_OPTIONS: readonly DriveRadiusOption[] = [
-  { value: '5', label: '5 min', maxMeters: 3_500 },
-  { value: '10', label: '10 min', maxMeters: 8_500 },
-  { value: '20', label: '20 min', maxMeters: 19_000 },
-  { value: '30', label: '30 min', maxMeters: 32_000 },
-] as const;
+const METERS_PER_MILE = 1609.34;
+/** Suburban driving at about 2.2 minutes a mile, the same model the cards use for "~X min". */
+const DRIVE_MINUTES_PER_MILE = 2.2;
+
+export function driveMinutesToMeters(minutes: number): number {
+  return (minutes / DRIVE_MINUTES_PER_MILE) * METERS_PER_MILE;
+}
 
 const EARTH_RADIUS_METERS = 6_371_000;
 
@@ -113,9 +110,9 @@ export function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: 
 }
 
 export function formatDriveEstimate(meters: number): string {
-  const miles = meters / 1609.34;
+  const miles = meters / METERS_PER_MILE;
   if (miles < 0.2) return 'Here';
-  const mins = Math.max(1, Math.round(miles * 2.2));
+  const mins = Math.max(1, Math.round(miles * DRIVE_MINUTES_PER_MILE));
   return `~${mins} min (${miles < 10 ? miles.toFixed(1) : Math.round(miles)} mi)`;
 }
 

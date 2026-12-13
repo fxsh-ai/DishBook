@@ -5,18 +5,11 @@ import { PressableCard } from '../components/common/PressableCard';
 import { SectionHeader } from '../components/common/SectionHeader';
 import { Badge } from '../components/display/Badge';
 import { EmptyState } from '../components/display/EmptyState';
-import { SwipeRow } from '../components/gestures/SwipeRow';
-import {
-  formatShortDate,
-  getRatingDefinition,
-  type Dish,
-  type Restaurant,
-  type RestaurantWithDishes,
-} from '../domain/types';
-import { ForkKnife, MapPin, PencilSimple, Trash } from '../icons';
-import { DeleteDishDialog } from './DeleteDishDialog';
+import { formatShortDate, getRatingDefinition, type Dish, type RestaurantWithDishes } from '../domain/types';
+import { parseEaters } from '../domain/family';
+import { ForkKnife, MapPin, PencilSimple } from '../icons';
 import { EditDishDrawer } from './EditDishDrawer';
-import { EditRestaurantDialog } from './EditRestaurantDialog';
+import { EditRestaurantDrawer } from './EditRestaurantDrawer';
 
 export interface RestaurantDetailViewProps {
   restaurant: RestaurantWithDishes;
@@ -32,62 +25,49 @@ export function RestaurantDetailView({
   onRestaurantDeleted,
 }: RestaurantDetailViewProps) {
   const [editingDish, setEditingDish] = useState<Dish | null>(null);
-  const [deletingDish, setDeletingDish] = useState<Dish | null>(null);
   const [editPlaceOpen, setEditPlaceOpen] = useState(false);
 
-  const winners = restaurant.dishes.filter((d) => d.rating >= 4);
-  const others = restaurant.dishes.filter((d) => d.rating <= 3);
+  const winners = restaurant.dishes.filter((d) => d.rating !== null && d.rating >= 4);
+  const others = restaurant.dishes.filter((d) => d.rating !== null && d.rating <= 3);
+  const unrated = restaurant.dishes.filter((d) => d.rating === null);
 
   function renderDishRow(dish: Dish) {
-    const def = getRatingDefinition(dish.rating);
+    const def = dish.rating !== null ? getRatingDefinition(dish.rating) : null;
+    const eaters = parseEaters(dish.loggedBy);
     return (
-      <SwipeRow
-        key={dish.id}
-        label={dish.name || 'Unnamed dish'}
-        leadingActions={[
-          {
-            id: 'edit',
-            label: 'Edit',
-            icon: <PencilSimple size={20} />,
-            tone: 'accent',
-            onAction: () => setEditingDish(dish),
-          },
-        ]}
-        trailingActions={[
-          {
-            id: 'delete',
-            label: 'Delete',
-            icon: <Trash size={20} />,
-            tone: 'danger',
-            onAction: () => setDeletingDish(dish),
-          },
-        ]}
-      >
-        <PressableCard className="dl-detail-dish-card" onClick={() => setEditingDish(dish)}>
-          <div className="dl-detail-dish-photo">
-            {dish.photoUrl ? (
-              <img src={dish.photoUrl} alt={dish.name || 'Dish photo'} loading="lazy" />
-            ) : (
-              <ForkKnife size={24} aria-hidden="true" />
-            )}
-          </div>
-          <div className="dl-detail-dish-info">
-            <div className="dl-detail-dish-head">
-              <span className="dl-dish-name">{dish.name || 'Unnamed dish'}</span>
+      <PressableCard key={dish.id} className="dl-detail-dish-card" onClick={() => setEditingDish(dish)}>
+        <div className="dl-detail-dish-photo">
+          {dish.photoUrl ? (
+            <img src={dish.photoUrl} alt={dish.name || 'Dish photo'} loading="lazy" decoding="async" />
+          ) : (
+            <ForkKnife size={24} aria-hidden="true" />
+          )}
+        </div>
+        <div className="dl-detail-dish-info">
+          <div className="dl-detail-dish-head">
+            <span className="dl-dish-name">{dish.name || 'Photo'}</span>
+            {def && (
               <Badge tone={def.tone} variant="soft">
                 {dish.rating}/5
               </Badge>
-            </div>
-            {dish.notes && <p className="dl-detail-dish-notes">{dish.notes}</p>}
-            <span className="dl-dish-sub">{formatShortDate(dish.eatenAt)}</span>
+            )}
           </div>
-        </PressableCard>
-      </SwipeRow>
+          {dish.notes && <p className="dl-detail-dish-notes">{dish.notes}</p>}
+          <div className="dl-detail-dish-meta">
+            <span className="dl-dish-sub">{formatShortDate(dish.eatenAt)}</span>
+            {eaters.map((person) => (
+              <Badge key={person} tone="neutral" variant="soft" className="dl-eater-pill">
+                {person}
+              </Badge>
+            ))}
+          </div>
+        </div>
+      </PressableCard>
     );
   }
 
   return (
-    <div className="dl-page">
+    <div className="dl-page dl-detail-page">
       <div className="dl-topbar">
         <div className="dl-row-inline">
           <BackButton onClick={onBack} ariaLabel="Back to restaurants" />
@@ -133,6 +113,13 @@ export function RestaurantDetailView({
               <div className="dl-detail-dish-list">{others.map(renderDishRow)}</div>
             </>
           )}
+
+          {unrated.length > 0 && (
+            <>
+              <SectionHeader>Photos &amp; notes ({unrated.length})</SectionHeader>
+              <div className="dl-detail-dish-list">{unrated.map(renderDishRow)}</div>
+            </>
+          )}
         </>
       )}
 
@@ -146,14 +133,13 @@ export function RestaurantDetailView({
         onUpdated={onDataChanged}
       />
 
-      <DeleteDishDialog dish={deletingDish} onClose={() => setDeletingDish(null)} onDeleted={onDataChanged} />
-
-      <EditRestaurantDialog
+      <EditRestaurantDrawer
         restaurant={restaurant}
+        dishCount={restaurant.dishes.length}
         open={editPlaceOpen}
         onOpenChange={setEditPlaceOpen}
-        onUpdated={(_updated: Restaurant) => onDataChanged()}
-        onDeleted={() => onRestaurantDeleted()}
+        onUpdated={onDataChanged}
+        onDeleted={onRestaurantDeleted}
       />
     </div>
   );

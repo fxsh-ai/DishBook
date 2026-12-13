@@ -4,17 +4,13 @@ import type { Env } from '../_lib/env.ts';
 import { errorResponse, jsonResponse, verifySameOrigin } from '../_lib/http.ts';
 import { deleteDishPhoto, saveDishPhoto } from '../_lib/photoStore.ts';
 import { mapDishRow, type DishRow } from '../_lib/records.ts';
-import {
-  detectVerifiedImageMime,
-  extensionForImageMime,
-  MAX_PHOTO_BYTES,
-} from '../_lib/uploadValidation.ts';
+import { detectVerifiedImageMime, extensionForImageMime, MAX_PHOTO_BYTES } from '../_lib/uploadValidation.ts';
 
 const patchDishSchema = z.object({
   name: z.string().trim().max(120).optional(),
-  rating: z.number().int().min(1).max(5).optional(),
+  rating: z.number().int().min(1).max(5).nullable().optional(),
   notes: z.string().trim().max(500).nullable().optional(),
-  loggedBy: z.string().trim().max(40).nullable().optional(),
+  loggedBy: z.string().trim().max(120).nullable().optional(),
   removePhoto: z.boolean().optional(),
 });
 
@@ -68,7 +64,12 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     const ratingRaw = form.get('rating');
     rawFields = {
       name: typeof form.get('name') === 'string' ? (form.get('name') as string).trim() : undefined,
-      rating: typeof ratingRaw === 'string' && ratingRaw.trim() !== '' ? Number(ratingRaw) : undefined,
+      rating:
+        ratingRaw === null
+          ? undefined
+          : typeof ratingRaw === 'string' && ratingRaw.trim() === ''
+            ? null
+            : Number(ratingRaw),
       notes: form.has('notes') ? ((form.get('notes') as string) || '').trim() || null : undefined,
       loggedBy: form.has('loggedBy') ? ((form.get('loggedBy') as string) || '').trim() || null : undefined,
       removePhoto: form.get('removePhoto') === 'true',
@@ -118,9 +119,7 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     .bind(nextName, nextRating, nextNotes, photoKey, photoMime, nextLoggedBy, now, id)
     .run();
 
-  await env.DB.prepare('UPDATE restaurants SET updated_at = ? WHERE id = ?')
-    .bind(now, existing.restaurant_id)
-    .run();
+  await env.DB.prepare('UPDATE restaurants SET updated_at = ? WHERE id = ?').bind(now, existing.restaurant_id).run();
 
   const updated: DishRow = {
     ...existing,

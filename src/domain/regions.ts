@@ -122,14 +122,13 @@ export function groupByRegion<T extends RegionPlace>(places: T[], user: Coords |
     };
   });
 
-  // Only the single closest region can be "Near you", even when the user sits between two.
+  // The closest region leads, keeping its city name; the drive range chips cover "near me".
   const closest = regions.reduce<(typeof regions)[number] | null>(
     (best, r) => (!best || r.fromUser < best.fromUser ? r : best),
     null,
   );
   if (closest && closest.fromUser <= REGION_LINK_METERS) {
     closest.home = true;
-    closest.label = 'Near you';
   } else if (!user && regions.length > 0) {
     // Without a location, lead with where the family eats most; with one, keep the caller's nearest-first order.
     const largest = regions.reduce((best, r) => (r.places.length > best.places.length ? r : best));

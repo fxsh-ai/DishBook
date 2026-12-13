@@ -5,7 +5,7 @@ export interface DishRow {
   id: string;
   restaurant_id: string;
   name: string;
-  rating: number;
+  rating: number | null;
   notes: string | null;
   photo_key: string | null;
   photo_mime: string | null;
@@ -32,7 +32,7 @@ export interface DishDto {
   id: string;
   restaurantId: string;
   name: string;
-  rating: number;
+  rating: number | null;
   notes: string | null;
   photoUrl: string | null;
   loggedBy: string | null;
@@ -99,12 +99,18 @@ export function attachDishesToRestaurant(row: RestaurantRow, dishRows: DishRow[]
 
   if (dishCount > 0) {
     let sum = 0;
+    let ratedCount = 0;
     for (const d of dishes) {
-      sum += d.rating;
-      if (topRating === null || d.rating > topRating) topRating = d.rating;
+      if (d.rating !== null) {
+        sum += d.rating;
+        ratedCount += 1;
+        if (topRating === null || d.rating > topRating) topRating = d.rating;
+      }
       if (lastEatenAt === null || d.eatenAt > lastEatenAt) lastEatenAt = d.eatenAt;
     }
-    avgRating = Math.round((sum / dishCount) * 10) / 10;
+    if (ratedCount > 0) {
+      avgRating = Math.round((sum / ratedCount) * 10) / 10;
+    }
   }
 
   return {

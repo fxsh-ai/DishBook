@@ -69,7 +69,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     hydrated = hydrated
       .map((r) => ({
         ...r,
-        dishes: r.dishes.filter((d) => d.rating >= minRating),
+        dishes: r.dishes.filter((d) => d.rating !== null && d.rating >= minRating),
       }))
       .filter((r) => r.dishes.length > 0);
   }

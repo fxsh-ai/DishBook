@@ -50,26 +50,11 @@ export function logoutFamily(): Promise<{ authenticated: boolean }> {
   return requestJson('/api/auth/logout', { method: 'POST' });
 }
 
-export function fetchRestaurants(params?: {
-  q?: string;
-  area?: string;
-  sort?: 'recent' | 'rating';
-  minRating?: number;
-}): Promise<RestaurantsResponse> {
-  const search = new URLSearchParams();
-  if (params?.q) search.set('q', params.q);
-  if (params?.area) search.set('area', params.area);
-  if (params?.sort) search.set('sort', params.sort);
-  if (params?.minRating) search.set('minRating', String(params.minRating));
-  const qs = search.toString();
-  return requestJson(`/api/restaurants${qs ? `?${qs}` : ''}`);
+export function fetchRestaurants(): Promise<RestaurantsResponse> {
+  return requestJson('/api/restaurants');
 }
 
-export function fetchNearby(params: {
-  lat?: number | null;
-  lng?: number | null;
-  q?: string;
-}): Promise<NearbyResponse> {
+export function fetchNearby(params: { lat?: number | null; lng?: number | null; q?: string }): Promise<NearbyResponse> {
   const search = new URLSearchParams();
   if (typeof params.lat === 'number' && typeof params.lng === 'number') {
     search.set('lat', String(params.lat));
@@ -121,7 +106,7 @@ export function createDish(payload: CreateDishPayload): Promise<{ dish: Dish; re
 
 export interface UpdateDishPayload {
   name?: string;
-  rating?: number;
+  rating?: number | null;
   notes?: string | null;
   loggedBy?: string | null;
   photo?: Blob | null;
@@ -132,7 +117,7 @@ export function updateDish(id: string, payload: UpdateDishPayload): Promise<{ di
   if (payload.photo) {
     const form = new FormData();
     if (payload.name !== undefined) form.set('name', payload.name);
-    if (payload.rating !== undefined) form.set('rating', String(payload.rating));
+    if (payload.rating !== undefined) form.set('rating', payload.rating === null ? '' : String(payload.rating));
     if (payload.notes !== undefined) form.set('notes', payload.notes ?? '');
     if (payload.loggedBy !== undefined) form.set('loggedBy', payload.loggedBy ?? '');
     form.set('photo', payload.photo, 'dish.jpg');

@@ -3,7 +3,6 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseFamilyNotesText } from '../domain/notesParser';
 import { extractExifGpsFromJpeg } from '../domain/photoTools';
-import { clearStickyRestaurant, readStickyRestaurant, STICKY_RESTAURANT_TTL_MS, writeStickyRestaurant } from '../domain/stickySession';
 import { DishbookApp } from '../pages/DishbookApp';
 
 /** Builds a minimal valid JPEG with an EXIF GPS APP1 segment for testing EXIF GPS extraction. */
@@ -91,19 +90,6 @@ describe('EXIF GPS extraction', () => {
   });
 });
 
-describe('Sticky restaurant session', () => {
-  afterEach(() => {
-    clearStickyRestaurant();
-  });
-
-  it('remembers the last restaurant within 2 hours and expires after TTL', () => {
-    const start = 1_700_000_000_000;
-    writeStickyRestaurant({ id: 'r1', name: 'Raku', area: 'East Village' }, start);
-    expect(readStickyRestaurant(start + 60_000)?.name).toBe('Raku');
-    expect(readStickyRestaurant(start + STICKY_RESTAURANT_TTL_MS + 1)).toBeNull();
-  });
-});
-
 describe('Family notes seed parser', () => {
   it('parses area headings, restaurant headings, ratings, notes, and photo tags', () => {
     const text = `
@@ -151,7 +137,6 @@ describe('DishbookApp end-to-end UI flows', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
-    clearStickyRestaurant();
   });
 
   it('unlocks with family passcode, groups by region, searches, and opens restaurant detail', async () => {
@@ -254,16 +239,20 @@ describe('DishbookApp end-to-end UI flows', () => {
     expect(screen.getByRole('heading', { name: 'East Village' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Flushing' })).toBeInTheDocument();
 
+    // Drive range row has 10/20/30 presets and inline +/- stepper (no Other chip)
+    expect(screen.queryByRole('button', { name: 'Other' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Drive minutes')).toBeInTheDocument();
+
     await user.type(screen.getByLabelText('Search restaurant, city, or dish'), 'Flushing');
     await waitFor(() => {
       expect(screen.queryByText('Raku')).not.toBeInTheDocument();
     });
     expect(screen.getByText('Nan Xiang')).toBeInTheDocument();
 
-    // Open restaurant detail (wait for PageTransition swap to finish)
+    // Open restaurant detail overlay
     await user.click(screen.getByRole('button', { name: /Nan Xiang/i }));
     expect(await screen.findByRole('button', { name: 'Back to restaurants' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Log at Nan Xiang/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Log dish at Nan Xiang/i })).toBeInTheDocument();
     expect(screen.getByText('Soup Dumplings')).toBeInTheDocument();
     expect(screen.queryByText(/1 dish/)).not.toBeInTheDocument();
   });

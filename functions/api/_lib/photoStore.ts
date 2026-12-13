@@ -50,12 +50,17 @@ export async function readDishPhoto(
   env: Env,
   dishId: string,
 ): Promise<{ mimeType: string; bytes: Uint8Array } | null> {
-  await ensureDishPhotosTable(env);
-  const row = await env.DB.prepare('SELECT mime_type, data_b64 FROM dish_photos_v2 WHERE dish_id = ?')
-    .bind(dishId)
-    .first<{ mime_type: string; data_b64: string }>();
-  if (!row || !row.data_b64) return null;
-  return { mimeType: row.mime_type || 'image/jpeg', bytes: base64ToBytes(row.data_b64) };
+  // Pure SELECT without DDL so concurrent thumbnail loads never contend on a SQLite schema write lock.
+  try {
+    const row = await env.DB.prepare('SELECT mime_type, data_b64 FROM dish_photos_v2 WHERE dish_id = ?')
+      .bind(dishId)
+      .first<{ mime_type: string; data_b64: string }>();
+    if (!row || !row.data_b64) return null;
+    return { mimeType: row.mime_type || 'image/jpeg', bytes: base64ToBytes(row.data_b64) };
+  } catch (err) {
+    if (err instanceof Error && /no such table/i.test(err.message)) return null;
+    throw err;
+  }
 }
 
 export async function deleteDishPhoto(env: Env, dishId: string): Promise<void> {

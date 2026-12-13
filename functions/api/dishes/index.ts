@@ -27,9 +27,9 @@ const createDishFieldsSchema = z
     lng: z.number().min(-180).max(180).optional().nullable(),
     externalPlaceId: z.string().trim().max(200).optional().nullable(),
     name: z.string().trim().max(120).default(''),
-    rating: z.number().int().min(1, 'Rating must be 1 to 5').max(5, 'Rating must be 1 to 5'),
+    rating: z.number().int().min(1, 'Rating must be 1 to 5').max(5, 'Rating must be 1 to 5').nullable(),
     notes: z.string().trim().max(500).optional().nullable(),
-    loggedBy: z.string().trim().max(40).optional().nullable(),
+    loggedBy: z.string().trim().max(120).optional().nullable(),
     eatenAt: z.number().int().positive().optional(),
   })
   .refine((v) => Boolean(v.restaurantId || v.restaurantName), {
@@ -55,7 +55,9 @@ interface ParsedPhoto {
   mime: VerifiedImageMime;
 }
 
-async function parseUploadedPhoto(entry: MultipartEntry): Promise<{ ok: true; photo: ParsedPhoto | null } | { ok: false; response: Response }> {
+async function parseUploadedPhoto(
+  entry: MultipartEntry,
+): Promise<{ ok: true; photo: ParsedPhoto | null } | { ok: false; response: Response }> {
   if (!entry || typeof entry === 'string') {
     return { ok: true, photo: null };
   }
@@ -110,7 +112,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       lng: parseOptionalNumber(form.get('lng')),
       externalPlaceId: parseOptionalString(form.get('externalPlaceId')) ?? null,
       name: typeof form.get('name') === 'string' ? (form.get('name') as string).trim() : '',
-      rating: Number(form.get('rating')),
+      rating: parseOptionalNumber(form.get('rating')),
       notes: parseOptionalString(form.get('notes')) ?? null,
       loggedBy: parseOptionalString(form.get('loggedBy')) ?? null,
       eatenAt: parseOptionalNumber(form.get('eatenAt')) ?? undefined,
@@ -174,19 +176,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       id, restaurant_id, name, rating, notes, photo_key, photo_mime, logged_by, eaten_at, created_at, updated_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
-    .bind(
-      dishId,
-      restaurantRow.id,
-      data.name,
-      data.rating,
-      notes,
-      photoKey,
-      photoMime,
-      loggedBy,
-      eatenAt,
-      now,
-      now,
-    )
+    .bind(dishId, restaurantRow.id, data.name, data.rating, notes, photoKey, photoMime, loggedBy, eatenAt, now, now)
     .run();
 
   if (photo) {
@@ -197,9 +187,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     }
   }
 
-  await env.DB.prepare('UPDATE restaurants SET updated_at = ? WHERE id = ?')
-    .bind(now, restaurantRow.id)
-    .run();
+  await env.DB.prepare('UPDATE restaurants SET updated_at = ? WHERE id = ?').bind(now, restaurantRow.id).run();
 
   const dishRow: DishRow = {
     id: dishId,
