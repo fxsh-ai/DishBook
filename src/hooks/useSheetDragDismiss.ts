@@ -36,6 +36,17 @@ const STALE_VELOCITY_MS = 80;
 const SNAP_BACK_MS = 550;
 const SNAP_CLEANUP_SLACK_MS = 20;
 const DEFAULT_EXPANDABLE_HEIGHT_FALLBACK_PX = 400;
+const FALLBACK_DEFAULT_HEIGHT_RATIO = 0.5;
+
+function fallbackDefaultHeight(fullH: number): number {
+  return Math.round(fullH * FALLBACK_DEFAULT_HEIGHT_RATIO) || DEFAULT_EXPANDABLE_HEIGHT_FALLBACK_PX;
+}
+
+function measureNaturalDefaultHeight(panel: HTMLElement): number | null {
+  const fullH = window.innerHeight || DEFAULT_EXPANDABLE_HEIGHT_FALLBACK_PX;
+  const h = panel.getBoundingClientRect().height;
+  return h > 0 && h < fullH ? h : null;
+}
 
 /** Drag-always grab zones; app sheets mark theirs with `data-sheet-grab-zone`. */
 const GRAB_ZONE_SELECTOR = '.modal-sheet-grabber, .modal-header, .ov-sheet-header, [data-sheet-grab-zone]';
@@ -132,12 +143,12 @@ export function useSheetDragDismiss({
     applyRestingDetent(panel: HTMLElement, next: SheetDetent, animate: boolean) {
       panel.setAttribute('data-sheet-detent', next);
       const fullH = window.innerHeight || DEFAULT_EXPANDABLE_HEIGHT_FALLBACK_PX;
-      const defaultH = defaultHeightRef.current ?? (panel.getBoundingClientRect().height || DEFAULT_EXPANDABLE_HEIGHT_FALLBACK_PX);
+      const defaultH = defaultHeightRef.current ?? fallbackDefaultHeight(fullH);
 
       const finishRest = () => {
         clearInlineMotion(panel);
         if (next === 'full') {
-          panel.style.height = `${Math.round(window.innerHeight || fullH)}px`;
+          panel.style.height = '100dvh';
           panel.style.maxHeight = '100dvh';
         } else {
           panel.style.removeProperty('height');
@@ -176,7 +187,7 @@ export function useSheetDragDismiss({
       const fullH = Math.max(measuredH, window.innerHeight || measuredH);
       const currentDetent = controlledDetentRef.current ?? internalDetentRef.current;
       if (expandableRef.current && currentDetent === 'default') defaultHeightRef.current = measuredH;
-      const defaultH = Math.min(fullH, defaultHeightRef.current ?? measuredH);
+      const defaultH = Math.min(fullH, defaultHeightRef.current ?? (currentDetent === 'full' ? fallbackDefaultHeight(fullH) : measuredH));
       const startHeight = expandableRef.current ? (currentDetent === 'full' ? fullH : defaultH) : measuredH;
       const canExpandUp = expandableRef.current && currentDetent === 'default' && (inGrabZone || !hasScrollableAncestor(targetEl, panel, 'y'));
       const tracker = createVelocityTracker(VELOCITY_WINDOW_MS, STALE_VELOCITY_MS);
@@ -293,8 +304,10 @@ export function useSheetDragDismiss({
   useEffect(() => {
     const panel = panelRef.current;
     if (!panel || !enabled || !expandable || controlledDetent === undefined) return;
+    const prevDetent = panel.getAttribute('data-sheet-detent');
+    if (controlledDetent === 'full' && prevDetent === 'default') defaultHeightRef.current = measureNaturalDefaultHeight(panel) ?? defaultHeightRef.current;
     internalDetentRef.current = controlledDetent;
-    if (panel.getAttribute('data-sheet-detent') !== controlledDetent) {
+    if (prevDetent !== controlledDetent) {
       coreRef.current.applyRestingDetent(panel, controlledDetent, false);
     }
   }, [controlledDetent, enabled, expandable, panelRef]);
@@ -308,7 +321,7 @@ export function useSheetDragDismiss({
     if (expandable) {
       const startDetent = controlledDetentRef.current ?? defaultDetent;
       internalDetentRef.current = startDetent;
-      defaultHeightRef.current = null;
+      defaultHeightRef.current = measureNaturalDefaultHeight(panel);
       core.applyRestingDetent(panel, startDetent, false);
     }
     const touchFor = (e: TouchEvent) => {

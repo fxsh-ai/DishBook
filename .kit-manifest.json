@@ -1,6 +1,6 @@
 {
   "kit": "https://github.com/fxsh-ai/app-kit.git",
-  "synced": "3c4dd023be406e6f56576ac1bd32a0c1645aaccf",
+  "synced": "1ce2ac851c84f79d308420d711d6c5ace90e73f5",
   "pathMap": {
     "frontend/": "",
     "backend/": null,
@@ -140,7 +140,7 @@
     "frontend/src/__tests__/hooks/useLayerFade.test.tsx": "10568f9dfaa4f3fafb626ba2aad6252827ba32bef29eb229a27db38cdd739b07",
     "frontend/src/__tests__/hooks/useScrollEdgeFade.test.tsx": "d19d0169d7079cefc35975c26ee0b2b016843d3a49cf8d2059c7f1ae79a7fd5c",
     "frontend/src/__tests__/hooks/useSegmentedDrag.test.ts": "6b259ee9ed5edd83e02e90fcee432e95f136c4183a4e497f1ad8aeae21021be0",
-    "frontend/src/__tests__/hooks/useSheetDragDismiss.test.tsx": "cf40e889f85d509df5fa808e5b40766335a375a2a8239499fd0f1123673d9149",
+    "frontend/src/__tests__/hooks/useSheetDragDismiss.test.tsx": "2f02ce64f5ea4df0d62628c7a7e3aa465edb528194a79cd4a59ea4805cc518ed",
     "frontend/src/__tests__/hooks/useSwapLayers.test.ts": "7046130049573a3acb1d9d08d53088ed930ff45107652a75c2113cb8926fc91e",
     "frontend/src/__tests__/hooks/useSwipeToDismiss.test.ts": "e5e4578fafa8ab2b5a5cbf0ebf7b0bfd03a5f984ec17d84c5ae3503fc8162550",
     "frontend/src/__tests__/lib/dates.test.ts": "c6c2baf45da654b91261278322942f8c17b3b50060485131cd548f05036e5d05",
@@ -306,7 +306,7 @@
     "frontend/src/hooks/useLayerFade.ts": "9f45e23a8564615268dcb7a0b4d6ca1e0bfaf5ae306a3dd53016e532e6afb512",
     "frontend/src/hooks/useScrollEdgeFade.ts": "b667bacece417b3391271a229b243a8e1e3b58bb7a94e81acfc56b442a230598",
     "frontend/src/hooks/useSegmentedDrag.ts": "da40ef2a4baa3e383d55aa8d13ca12e8b78546be7fe15d1e33e1a6a04500a66d",
-    "frontend/src/hooks/useSheetDragDismiss.ts": "24512c966a0186409c8107c98f62fc91cc95ae46d4786b14f3e3f52456acb8bb",
+    "frontend/src/hooks/useSheetDragDismiss.ts": "a5916b456626b201a8f1def921aa013a694da70544ee74d1c641a3c88d055826",
     "frontend/src/hooks/useSwapLayers.ts": "0d0d291ba2141466496a773a65c0154d759f6e6d6bc1d24566531ac35dfe1ec5",
     "frontend/src/hooks/useSwipeToDismiss.ts": "364d02639fb686067ac4bc4b055937caf3b7a53a69b8852440d0007c248dc004",
     "frontend/src/icons.ts": "4e348c2681133520b3a63fe45fbf2840aff91aacf8f76c6410809a6c3001ab7f",

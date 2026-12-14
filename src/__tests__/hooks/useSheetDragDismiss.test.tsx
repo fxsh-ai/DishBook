@@ -229,14 +229,16 @@ describe('useSheetDragDismiss with touch', () => {
 function ExpandableTouchSheet({
   onDismiss,
   onDetentChange,
+  defaultDetent,
   enabled = true,
 }: {
   onDismiss: () => void;
   onDetentChange?: (detent: 'default' | 'full') => void;
+  defaultDetent?: 'default' | 'full';
   enabled?: boolean;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
-  const handlers = useSheetDragDismiss({ enabled, panelRef, onDismiss, expandable: true, onDetentChange });
+  const handlers = useSheetDragDismiss({ enabled, panelRef, onDismiss, expandable: true, defaultDetent, onDetentChange });
   return (
     <div ref={panelRef} data-testid="panel" {...handlers}>
       <div data-testid="grabber" data-sheet-grab-zone />
@@ -248,13 +250,13 @@ function ExpandableTouchSheet({
 }
 
 describe('useSheetDragDismiss expandable detents', () => {
-  function setupExpandable() {
+  function setupExpandable(defaultDetent?: 'default' | 'full', panelHeight = 400) {
     vi.stubGlobal('innerHeight', 800);
     const onDismiss = vi.fn();
     const onDetentChange = vi.fn();
-    const view = render(<ExpandableTouchSheet onDismiss={onDismiss} onDetentChange={onDetentChange} />);
+    const view = render(<ExpandableTouchSheet onDismiss={onDismiss} onDetentChange={onDetentChange} defaultDetent={defaultDetent} />);
     const panel = screen.getByTestId('panel');
-    panel.getBoundingClientRect = () => ({ height: 400, width: 390, top: 400, left: 0, right: 390, bottom: 800, x: 0, y: 400, toJSON: () => ({}) });
+    panel.getBoundingClientRect = () => ({ height: panelHeight, width: 390, top: 800 - panelHeight, left: 0, right: 390, bottom: 800, x: 0, y: 800 - panelHeight, toJSON: () => ({}) });
     return { panel, onDismiss, onDetentChange, view };
   }
 
@@ -265,7 +267,7 @@ describe('useSheetDragDismiss expandable detents', () => {
       const grabber = screen.getByTestId('grabber');
       expect(panel).toHaveAttribute('data-sheet-detent', 'default');
 
-      // Drag up past midpoint -> expands to full.
+      // Drag up past midpoint -> expands to full and settles at 100dvh (not a frozen px height).
       touch(grabber, 'touchStart', 100, 420);
       touch(grabber, 'touchMove', 100, 120);
       vi.advanceTimersByTime(200);
@@ -273,6 +275,8 @@ describe('useSheetDragDismiss expandable detents', () => {
       expect(panel).toHaveAttribute('data-sheet-detent', 'full');
       expect(onDetentChange).toHaveBeenLastCalledWith('full');
       expect(onDismiss).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(600);
+      expect(panel).toHaveStyle({ height: '100dvh', maxHeight: '100dvh' });
 
       // Drag down from full -> collapses back to default without dismissing.
       touch(grabber, 'touchStart', 100, 60);
@@ -312,6 +316,31 @@ describe('useSheetDragDismiss expandable detents', () => {
       view.rerender(<ExpandableTouchSheet onDismiss={onDismiss} onDetentChange={onDetentChange} enabled={false} />);
       expect(panel).not.toHaveAttribute('data-sheet-detent');
       expect(panel.style.getPropertyValue('height')).toBe('');
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('collapses from defaultDetent full to default on drag down without dismissing', () => {
+    vi.useFakeTimers();
+    try {
+      const { panel, onDismiss, onDetentChange } = setupExpandable('full', 800);
+      const grabber = screen.getByTestId('grabber');
+      expect(panel).toHaveAttribute('data-sheet-detent', 'full');
+      expect(panel).toHaveStyle({ height: '100dvh' });
+
+      touch(grabber, 'touchStart', 100, 60);
+      touch(grabber, 'touchMove', 100, 420);
+      vi.advanceTimersByTime(200);
+      touch(grabber, 'touchEnd', 100, 420);
+      expect(panel).toHaveAttribute('data-sheet-detent', 'default');
+      expect(onDetentChange).toHaveBeenLastCalledWith('default');
+      expect(onDismiss).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(600);
+      expect(panel.style.getPropertyValue('height')).toBe('');
+      expect(panel.style.getPropertyValue('max-height')).toBe('');
     } finally {
       vi.useRealTimers();
       vi.unstubAllGlobals();
