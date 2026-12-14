@@ -14,6 +14,8 @@ import { describe, expect, it } from 'vitest';
 import { useEntranceSettled } from '../../hooks/useEntranceSettled';
 import { useSegmentedDrag } from '../../hooks/useSegmentedDrag';
 import { useSwipeToDismiss } from '../../hooks/useSwipeToDismiss';
+import { useSheetDragDismiss } from '../../hooks/useSheetDragDismiss';
+import { useSwipeBack } from '../../hooks/useSwipeBack';
 import { useScrollEdgeFade } from '../../hooks/useScrollEdgeFade';
 import { useSwapLayers } from '../../hooks/useSwapLayers';
 
@@ -27,6 +29,16 @@ interface TeardownCase {
 function SwipeHost() {
   const ref = useRef<HTMLDivElement>(null);
   useSwipeToDismiss(ref, () => undefined);
+  return <div ref={ref} />;
+}
+function SheetDragHost() {
+  const ref = useRef<HTMLDivElement>(null);
+  const handlers = useSheetDragDismiss({ enabled: true, expandable: true, panelRef: ref, onDismiss: () => undefined });
+  return <div ref={ref} {...handlers} />;
+}
+function SwipeBackHost() {
+  const ref = useRef<HTMLDivElement>(null);
+  useSwipeBack({ surfaceRef: ref, enabled: true, onBack: () => undefined, pageKey: 'a' });
   return <div ref={ref} />;
 }
 function EdgeFadeHost() {
@@ -51,6 +63,8 @@ const CASES: TeardownCase[] = [
   { hook: 'useEntranceSettled', render: () => ({ ui: <SettledHost /> }) },
   { hook: 'useSegmentedDrag', render: () => ({ ui: <DragHost /> }) },
   { hook: 'useSwipeToDismiss', render: () => ({ ui: <SwipeHost /> }) },
+  { hook: 'useSheetDragDismiss', render: () => ({ ui: <SheetDragHost /> }) },
+  { hook: 'useSwipeBack', render: () => ({ ui: <SwipeBackHost /> }) },
   { hook: 'useScrollEdgeFade', render: () => ({ ui: <EdgeFadeHost /> }) },
   { hook: 'useSwapLayers', render: () => ({ ui: <SwapHost value="a" />, drive: (rr) => rr(<SwapHost value="b" />) }) },
 ];

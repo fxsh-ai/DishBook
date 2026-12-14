@@ -11,6 +11,11 @@
 -->
 <link rel="stylesheet" href="kit.css">
 <style>
+  /* Demo kit self-test glass tokens: prove blur/board detectors on translucent glass even when an app theme uses near-opaque paper surfaces. */
+  :root[data-theme="dark"] {
+    --universal-glass-bg: rgba(31, 34, 39, 0.55);
+    --universal-glass-border-color: rgba(255, 255, 255, 0.14);
+  }
   html, body { margin: 0; height: 100%; }
   #root { position: fixed; inset: 0; overflow: hidden; background: rgb(24, 26, 32); color: var(--ui-text); font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
   #backdrop { position: absolute; inset: 0; background: radial-gradient(circle at 20% 15%, rgba(224, 123, 90, 0.3), transparent 45%), radial-gradient(circle at 85% 70%, rgba(224, 123, 90, 0.18), transparent 50%); }

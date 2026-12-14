@@ -8,7 +8,7 @@
  *   - every outermost block that holds no glass at all.
  */
 export const PAGE_GLASS_SELECTOR =
-  '.glass-card, .glass, .btn, .icon-btn[data-fill="glass"], .tutor-composer-wrap, .toggle-sliding-pill, [data-glass="true"]:not(.waterfall-cascade-item):not(.waterfall-cascade), [style*="backdrop-filter"]';
+  '.glass-card, .glass, .btn:not([data-bare="true"]), .icon-btn[data-fill="glass"], .tutor-composer-wrap, .toggle-sliding-pill, [data-glass="true"]:not(.waterfall-cascade-item):not(.waterfall-cascade), [style*="backdrop-filter"]';
 
 export const PAGE_FADE_ATTR = 'data-page-fade';
 

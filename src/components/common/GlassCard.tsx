@@ -5,7 +5,7 @@
  */
 
 import React from 'react';
-import { useMeasuredSuperellipseClip, SuperellipseBorder, SUPERELLIPSE_TOKEN_LG } from './Superellipse';
+import { useMeasuredSuperellipseClip, SuperellipseBorder, SUPERELLIPSE_TOKEN_LG, resolveSuperellipseRadiusPx } from './Superellipse';
 import { UI } from './uiRegistry';
 import { declaredRadius, resolveOutline } from './glassOutline';
 import { PILL_CORNER_STYLE, cornerShapeFor, isPillRadius } from '../../utils/superellipse';
@@ -156,8 +156,10 @@ export const GlassCard = React.forwardRef<HTMLElement, GlassCardProps>(
     // Flat rows (glass.css [data-surface]) and solid cards (their class) take fill and shadow from CSS, so :hover applies.
     const cssPainted = flat || solid;
     const radius = declaredRadius(cleanedStyle.borderRadius);
+    const radiusToken = radius.radiusToken ?? SUPERELLIPSE_TOKEN_LG;
+    const resolvedR = resolveSuperellipseRadiusPx(radiusToken, radius.radiusPx);
     const { ref: internalRef, clipPath: measuredClipPath, box } = useMeasuredSuperellipseClip<HTMLElement>({
-      radiusToken: radius.radiusToken ?? SUPERELLIPSE_TOKEN_LG,
+      radiusToken,
       radiusPx: radius.radiusPx,
       clip: !cssPainted,
     });
@@ -220,6 +222,7 @@ export const GlassCard = React.forwardRef<HTMLElement, GlassCardProps>(
         data-ui-raw-control={(!dataUi && ((Component as string) === 'button' || (Component as string) === 'a' || onClick || role === 'button')) || undefined}
         data-glass-boxless={isBoxless || undefined}
         data-surface={flat ? 'flat' : solid ? 'solid' : undefined}
+        data-squircle={clippedToPath ? resolvedR : undefined}
         data-squircle-skip={solid ? '' : undefined}
         className={`glass-card ${className}`}
         onClick={onClick}
@@ -275,7 +278,7 @@ export const GlassCard = React.forwardRef<HTMLElement, GlassCardProps>(
         {outline && (
           <SuperellipseBorder
             box={box}
-            radiusToken={radius.radiusToken ?? SUPERELLIPSE_TOKEN_LG}
+            radiusToken={radiusToken}
             radiusPx={radius.radiusPx}
             borderWidth={outline.width}
             borderColor="currentColor"

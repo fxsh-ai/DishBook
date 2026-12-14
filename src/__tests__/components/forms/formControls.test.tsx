@@ -89,6 +89,47 @@ describe('RadioGroup', () => {
     expect(screen.getByRole('radio', { name: 'Monthly' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('radio', { name: 'Lifetime' })).toHaveAttribute('aria-disabled', 'true');
   });
+
+  it('auto-advances once on tap or Enter/Space, never on arrow browsing or disabled options', async () => {
+    const user = userEvent.setup();
+    const onAdvance = vi.fn();
+    function Demo() {
+      const [v, setV] = useState<'a' | 'b' | 'c'>('a');
+      return (
+        <RadioGroup
+          aria-label="Plan"
+          value={v}
+          onValueChange={setV}
+          onAutoAdvance={onAdvance}
+          options={[
+            { value: 'a', label: 'Monthly' },
+            { value: 'b', label: 'Yearly' },
+            { value: 'c', label: 'Lifetime', disabled: true },
+          ]}
+        />
+      );
+    }
+    render(<Demo />);
+    await user.click(screen.getByText('Yearly'));
+    expect(onAdvance).toHaveBeenCalledTimes(1);
+    expect(onAdvance).toHaveBeenLastCalledWith('b');
+
+    // Re-tapping the already-picked option still advances (e.g. after going back a step).
+    await user.click(screen.getByText('Yearly'));
+    expect(onAdvance).toHaveBeenCalledTimes(2);
+
+    // Arrow browsing moves selection without advancing; Enter confirms.
+    await user.keyboard('{ArrowUp}');
+    expect(screen.getByRole('radio', { name: 'Monthly' })).toHaveAttribute('aria-checked', 'true');
+    expect(onAdvance).toHaveBeenCalledTimes(2);
+    await user.keyboard('{Enter}');
+    expect(onAdvance).toHaveBeenCalledTimes(3);
+    expect(onAdvance).toHaveBeenLastCalledWith('a');
+
+    // Disabled option never advances.
+    await user.click(screen.getByText('Lifetime'));
+    expect(onAdvance).toHaveBeenCalledTimes(3);
+  });
 });
 
 describe('NumberField', () => {

@@ -196,12 +196,18 @@ async function fetchWithTimeout(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(url, {
+    // Cloudflare Workers (workerd) rejects `redirect: 'error'` with a TypeError; use 'manual' and reject 3xx explicitly.
+    const response = await fetch(url, {
       ...init,
-      redirect: 'error',
+      redirect: 'manual',
       signal: controller.signal,
     });
-  } catch {
+    if (response.status >= 300 && response.status < 400) {
+      throw new ModelWaterfallError(`${providerLabel} returned an unexpected redirect.`, 502);
+    }
+    return response;
+  } catch (err) {
+    if (err instanceof ModelWaterfallError) throw err;
     throw new ModelWaterfallError(`${providerLabel} request failed or timed out.`, 504);
   } finally {
     clearTimeout(timer);

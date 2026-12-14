@@ -84,4 +84,51 @@ describe('FilterChipGroup', () => {
     await user.click(beta);
     expect(within(beta).getByTestId('chip-check')).toBeInTheDocument();
   });
+
+  it('auto-advances immediately in single-select mode (including re-tap), but stays manual in multi-select mode', async () => {
+    const user = userEvent.setup();
+    const onAdvance = vi.fn();
+    function SingleHarness() {
+      const [value, setValue] = useState<Value[]>(['a']);
+      return (
+        <FilterChipGroup
+          label="Choice"
+          options={OPTIONS}
+          value={value}
+          onValueChange={setValue}
+          onAutoAdvance={onAdvance}
+        />
+      );
+    }
+    const view = render(<SingleHarness />);
+    await user.click(screen.getByRole('button', { name: 'Beta' }));
+    expect(onAdvance).toHaveBeenCalledTimes(1);
+    expect(onAdvance).toHaveBeenLastCalledWith('b');
+    expect(screen.getByRole('button', { name: 'Beta' })).toHaveAttribute('aria-pressed', 'true');
+
+    // Re-tapping the active chip keeps it selected and still advances.
+    await user.click(screen.getByRole('button', { name: 'Beta' }));
+    expect(onAdvance).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('button', { name: 'Beta' })).toHaveAttribute('aria-pressed', 'true');
+
+    // Multi-select ignores onAutoAdvance so users confirm with a separate button.
+    view.unmount();
+    onAdvance.mockClear();
+    function MultiHarness() {
+      const [value, setValue] = useState<Value[]>([]);
+      return (
+        <FilterChipGroup
+          label="Multi"
+          multiple
+          options={OPTIONS}
+          value={value}
+          onValueChange={setValue}
+          onAutoAdvance={onAdvance}
+        />
+      );
+    }
+    render(<MultiHarness />);
+    await user.click(screen.getByRole('button', { name: 'Alpha' }));
+    expect(onAdvance).not.toHaveBeenCalled();
+  });
 });

@@ -140,9 +140,9 @@ export async function collectPaintedShapes(page: Page, scope: string, shape: Sha
       if (!fills(cs) && !cssBorder && !ringShadow && !pseudoOutline) continue;
 
       const computed = [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius].map((v) => parseFloat(v) || 0);
-      // A component clipped to its own squircle zeroes its CSS radius and declares the radius it drew.
+      // A component clipped to its own squircle declares its requested radius in data-squircle (and squircleRuntime may later clamp inline border-radius to fit short boxes).
       const declared = Number(el.getAttribute(radiusAttr));
-      const radii = computed.every((v) => v === 0) && declared > 0 ? computed.map(() => declared) : computed;
+      const radii = (computed.every((v) => v === 0) || el.hasAttribute(runtimeAttr)) && declared > 0 ? computed.map(() => declared) : computed;
       out.push({
         label: label(el),
         box: { x: r.left, y: r.top, w: r.width, h: r.height },

@@ -28,6 +28,13 @@ export function lockAxis(dx: number, dy: number): 'x' | 'y' | null {
 /** px/ms above which a flick counts even when the distance is short. */
 export const FLICK_VELOCITY = 0.5;
 
+/** Drops the inline motion a gesture painted, handing the element back to its stylesheet. */
+export function clearInlineMotion(el: HTMLElement) {
+  for (const prop of ['transform', 'transition', 'animation', 'opacity', 'will-change', 'pointer-events']) {
+    el.style.removeProperty(prop);
+  }
+}
+
 // ── Swipe row ───────────────────────────────────────────────────────────────
 
 export type SwipeSide = 'leading' | 'trailing';

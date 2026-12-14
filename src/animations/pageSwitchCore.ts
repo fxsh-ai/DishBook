@@ -40,6 +40,18 @@ export const PAGE_EXIT_ANIM_NAME = 'pageSurfaceOut';
 const EXIT_FINISH_SAFETY_CAP_MS = 48;
 const FAKE_CLOCK_GUARD_SLACK_MS = 24;
 
+let swipeCommittedKey: string | null = null;
+
+/** Marks a page key as already slid off-screen by an interactive swipe-back so PageTransition skips the redundant exit fade. */
+export function markSwipeBackCommitted(pageKey: string | null, expectedKey?: string): void {
+  if (pageKey === null && expectedKey !== undefined && swipeCommittedKey !== expectedKey) return;
+  swipeCommittedKey = pageKey;
+}
+
+export function isSwipeBackCommitted(pageKey: string): boolean {
+  return swipeCommittedKey !== null && swipeCommittedKey === pageKey;
+}
+
 export const PAGE_SWITCH_PHASE = {
   IDLE: 'idle',
   EXITING: 'exiting',
@@ -336,6 +348,17 @@ export function useSequentialPageSwitch<K extends string>(
           switchSeq: state.switchSeq + 1,
         });
       }
+    } else if (isSwipeBackCommitted(state.visibleKey)) {
+      // Outgoing page already slid off-screen via swipe-back: mount the previous route immediately with no blank exit hold.
+      setState({
+        phase: PAGE_SWITCH_PHASE.ENTERING,
+        visibleKey: activeKey,
+        outgoingKey: null,
+        targetKey: activeKey,
+        exitSeq: state.exitSeq + 1,
+        switchSeq: state.switchSeq + 1,
+        interrupted: false,
+      });
     } else {
       // Transition from idle or mid-entrance -> start exiting the currently visible page.
       setState({

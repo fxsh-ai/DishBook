@@ -17,6 +17,13 @@ import {
   swipeRestOffset,
   type SwipeRowRelease,
 } from '../../../components/gestures/gesturePhysics';
+import {
+  createVelocityTracker,
+  rubberBandDetent,
+  snapSheetDetent,
+  stepSheetDetent,
+  type SheetDetentSizes,
+} from '../../../components/gestures/sheetDetents';
 
 const row = (over: Partial<SwipeRowRelease>): SwipeRowRelease => ({
   offset: 0,
@@ -118,5 +125,34 @@ describe('hold and pull', () => {
     expect(pullDistance(120, 96, false)).toBeLessThan(120);
     expect(pullDistance(120, 96, true)).toBe(0);
     expect(pullProgress(48, 96)).toBe(0.5);
+  });
+});
+
+describe('expandable sheet detents and velocity tracker', () => {
+  const sizes: SheetDetentSizes = { default: 400, full: 800 };
+
+  it('walks full -> default -> closed and snaps on flick or distance', () => {
+    expect(stepSheetDetent('full', -1)).toBe('default');
+    expect(stepSheetDetent('default', -1)).toBe('closed');
+    expect(stepSheetDetent('default', 1)).toBe('full');
+    expect(stepSheetDetent('full', 1)).toBe('full');
+
+    expect(snapSheetDetent({ sizes, current: 'default', position: 450, velocity: 0 })).toBe('default');
+    expect(snapSheetDetent({ sizes, current: 'default', position: 700, velocity: 0 })).toBe('full');
+    expect(snapSheetDetent({ sizes, current: 'default', position: 100, velocity: 0 })).toBe('closed');
+    expect(snapSheetDetent({ sizes, current: 'default', position: 410, velocity: 0.8 })).toBe('full');
+    expect(snapSheetDetent({ sizes, current: 'full', position: 790, velocity: -2 })).toBe('default');
+    expect(rubberBandDetent(900, sizes)).toBeGreaterThan(800);
+    expect(rubberBandDetent(900, sizes)).toBeLessThan(900);
+  });
+
+  it('smooths zero-delta trailing moves and zeroes velocity after a pause', () => {
+    const tracker = createVelocityTracker(60, 80);
+    tracker.push(100, 1000);
+    tracker.push(132, 1016);
+    tracker.push(164, 1032);
+    tracker.push(164, 1040);
+    expect(tracker.velocity(1042)).toBeCloseTo(64 / 42, 2);
+    expect(tracker.velocity(1200)).toBe(0);
   });
 });

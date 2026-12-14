@@ -1,4 +1,6 @@
 import type { Page } from '@playwright/test';
+import { PAGE_ENTRANCE_DURATION_MS, PAGE_ENTRANCE_REDUCED_DURATION_MS } from '../../../src/animations/pageEntranceCore';
+import { PAGE_SWITCH_EXIT_MS, PAGE_SWITCH_EXIT_REDUCED_MS } from '../../../src/animations/pageSwitchCore';
 import { observeUntilQuiet } from './explore';
 
 /**
@@ -46,9 +48,16 @@ declare global {
   interface Window { __flash: FlashApi }
 }
 
+const PAGE_SWITCH_TIMING = {
+  exitMs: PAGE_SWITCH_EXIT_MS,
+  exitReducedMs: PAGE_SWITCH_EXIT_REDUCED_MS,
+  enterMs: PAGE_ENTRANCE_DURATION_MS,
+  enterReducedMs: PAGE_ENTRANCE_REDUCED_DURATION_MS,
+};
+
 /** Installs `window.__flash` in every document the page loads; `within` selects every element the app paints. */
 export async function installFlashRecorder(page: Page, within: string): Promise<void> {
-  await page.addInitScript(({ T, scope }: { T: typeof FLASH; scope: string }) => {
+  await page.addInitScript(({ T, D, scope }: { T: typeof FLASH; D: typeof PAGE_SWITCH_TIMING; scope: string }) => {
     type Frame = { t: number; o: number; bg: number[]; c: number[]; x: number; y: number };
     type Track = { label: string; frames: Frame[] };
     const ids = new WeakMap<Element, number>();
@@ -57,7 +66,7 @@ export async function installFlashRecorder(page: Page, within: string): Promise<
 
     let running = false;
     let tracks = new Map<number, Track>();
-    let textCounts: { t: number; n: number }[] = [];
+    let textCounts: { t: number; n: number; switching: boolean }[] = [];
     let baselineText = 0;
     let painted = new WeakSet<Element>();
     let added = new Map<Element, number>();
@@ -90,9 +99,34 @@ export async function installFlashRecorder(page: Page, within: string): Promise<
       return v;
     };
 
+    const PAGE_SWITCH_SELECTOR =
+      '.universal-page-exit, .universal-page-enter, .universal-page-holding, [data-page-switch-holding="true"], [data-page-entrance-active="true"], [data-page-entrance-pending="true"]';
+
+    const parseCssMs = (raw: string): number | null => {
+      const v = raw.trim();
+      if (!v) return null;
+      const num = parseFloat(v);
+      if (!Number.isFinite(num) || num <= 0) return null;
+      return v.endsWith('ms') ? num : v.endsWith('s') ? num * 1000 : num;
+    };
+
+    const pageSwitchBudgetMs = (): number => {
+      const reduced = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+      const cs = getComputedStyle(document.documentElement);
+      const exitMs = parseCssMs(cs.getPropertyValue('--page-switch-exit-duration'))
+        ?? (reduced ? D.exitReducedMs : D.exitMs);
+      const tokenEnterMs = parseCssMs(cs.getPropertyValue('--page-fade-in-duration'))
+        ?? parseCssMs(cs.getPropertyValue('--page-switch-enter-duration'));
+      const enterMs = reduced
+        ? (tokenEnterMs ?? D.enterReducedMs)
+        : Math.max(tokenEnterMs ?? 0, D.enterMs);
+      return exitMs + enterMs;
+    };
+
     const sample = () => {
       const t = performance.now();
       const cache = new Map<Element, number>();
+      const switching = document.querySelector(PAGE_SWITCH_SELECTOR) !== null;
       let text = 0;
       for (const el of Array.from(document.querySelectorAll(scope))) {
         if (el instanceof SVGElement && !(el instanceof SVGSVGElement)) continue;
@@ -111,7 +145,7 @@ export async function installFlashRecorder(page: Page, within: string): Promise<
         if (!track) { track = { label: labelOf(el), frames: [] }; tracks.set(id, track); }
         track.frames.push({ t, o, bg, c: ownText ? rgba(cs.color) : [0, 0, 0, 0], x: r.left, y: r.top });
       }
-      textCounts.push({ t, n: text });
+      textCounts.push({ t, n: text, switching });
     };
 
     const loop = () => {
@@ -158,11 +192,31 @@ export async function installFlashRecorder(page: Page, within: string): Promise<
 
     const blankFrames = (): FlashFinding[] => {
       if (baselineText < 3) return [];
-      for (let i = 0; i < textCounts.length; i++) {
-        if (textCounts[i].n > baselineText * T.blankFraction) continue;
-        const recovered = textCounts.slice(i + 1).find((x) => x.n >= baselineText * T.recoverFraction);
-        if (!recovered) return [];
-        return [{ detector: 'blank-frame', label: 'viewport', detail: `visible text ${baselineText} -> ${textCounts[i].n} at ${Math.round(textCounts[i].t - textCounts[0].t)}ms -> ${recovered.n} at ${Math.round(recovered.t - textCounts[0].t)}ms` }];
+      const maxSwitchBlankMs = pageSwitchBudgetMs();
+      let i = 0;
+      while (i < textCounts.length) {
+        if (textCounts[i].n > baselineText * T.blankFraction) {
+          i++;
+          continue;
+        }
+        let j = i + 1;
+        let allSwitching = textCounts[i].switching;
+        while (j < textCounts.length && textCounts[j].n < baselineText * T.recoverFraction) {
+          allSwitching = allSwitching && textCounts[j].switching;
+          j++;
+        }
+        if (j >= textCounts.length) return [];
+        const recovered = textCounts[j];
+        const durationMs = recovered.t - textCounts[i].t;
+        if (allSwitching && durationMs <= maxSwitchBlankMs) {
+          i = j + 1;
+          continue;
+        }
+        return [{
+          detector: 'blank-frame',
+          label: 'viewport',
+          detail: `visible text ${baselineText} -> ${textCounts[i].n} at ${Math.round(textCounts[i].t - textCounts[0].t)}ms -> ${recovered.n} at ${Math.round(recovered.t - textCounts[0].t)}ms (${Math.round(durationMs)}ms)`,
+        }];
       }
       return [];
     };
@@ -202,7 +256,7 @@ export async function installFlashRecorder(page: Page, within: string): Promise<
         return out;
       },
     };
-  }, { T: FLASH, scope: within });
+  }, { T: FLASH, D: PAGE_SWITCH_TIMING, scope: within });
 }
 
 /** Runs `action` with the flash recorder on, for the same fixed window the presence recorder uses. */

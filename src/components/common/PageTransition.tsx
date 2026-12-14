@@ -7,7 +7,7 @@
  * 3. Outgoing hides/unmounts and incoming runs its UI-ENTER-3 group entrance (or blur-safe surface fade).
  */
 
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { tagPageFadeSurfaces } from '../../animations/pageFadePartition';
 import {
   PAGE_LAYER_ANIM_CLASS,
@@ -92,7 +92,8 @@ export function PageTransition({
     setCachedOutlets((prev) => syncPageOutletCache(prev, activePage, children, phase, visibleKey, outgoingKey));
   }
 
-  useEffect(() => {
+  // Fire pre-paint so gesture hosts (e.g. useSwipeBack) clear their off-screen transform before the first frame of the new route.
+  useLayoutEffect(() => {
     onPhaseChange?.(phase, visibleKey);
   }, [onPhaseChange, phase, visibleKey]);
 

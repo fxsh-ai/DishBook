@@ -100,6 +100,35 @@ describe('Drawer', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(trigger).toHaveFocus();
   });
+
+  it('supports opt-in expandable detents with keyboard-accessible expand and collapse', async () => {
+    const user = userEvent.setup();
+    const onDetentChange = vi.fn();
+    render(
+      <Drawer.Root expandable onDetentChange={onDetentChange}>
+        <Drawer.Trigger>Open details</Drawer.Trigger>
+        <Drawer.Content>
+          <Drawer.Header><Drawer.Title>Details</Drawer.Title></Drawer.Header>
+          <Drawer.Body>More context.</Drawer.Body>
+        </Drawer.Content>
+      </Drawer.Root>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Open details' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Details' });
+    expect(dialog).toHaveAttribute('data-expandable', '');
+    expect(dialog).toHaveAttribute('data-detent', 'default');
+
+    const expand = screen.getByRole('button', { name: 'Expand sheet' });
+    expand.focus();
+    await user.keyboard('{Enter}');
+    expect(dialog).toHaveAttribute('data-detent', 'full');
+    expect(onDetentChange).toHaveBeenLastCalledWith('full');
+
+    const collapse = screen.getByRole('button', { name: 'Collapse sheet' });
+    await user.click(collapse);
+    expect(dialog).toHaveAttribute('data-detent', 'default');
+    expect(onDetentChange).toHaveBeenLastCalledWith('default');
+  });
 });
 
 describe('Menu', () => {
