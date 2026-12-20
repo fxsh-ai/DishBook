@@ -23,6 +23,7 @@ import {
 } from '../domain/types';
 import { ArrowUp, Camera, ForkKnife, IconProvider, Plus, SignOut } from '../icons';
 import { SWIPE_BACKDROP_ATTR, SWIPE_PAGE_ATTR, useEdgeSwipeBack, useRestaurantHistory, useSmoothScrollToTop } from './navigationHooks';
+import { InstallPrompt } from './InstallPrompt';
 import { PasscodeGate } from './PasscodeGate';
 import { QuickLogDrawer } from './QuickLogDrawer';
 import { RestaurantCard } from './RestaurantCard';
@@ -438,6 +439,8 @@ function DishbookShell() {
               onClick={() => void handleSignOut()}
             />
           </header>
+
+          <InstallPrompt />
 
           <section className="dl-controls" aria-label="Search and sort">
             <SearchInput value={query} onChange={setQuery} label="Search restaurant, city, or dish" />
