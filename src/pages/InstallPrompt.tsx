@@ -1,7 +1,6 @@
 /**
- * Small banner prompting mobile browser visitors to add Dishbook to their home screen until it runs as an app.
- * Dismissing hides it until tomorrow; "How" opens iOS Safari Add to Home Screen steps, and "Install" opens
- * the native prompt on browsers that support `beforeinstallprompt`.
+ * Sticky banner prompting mobile browser visitors to add Dishbook to their home screen until it runs as an app.
+ * Dismissing hides it for the current visit only; it shows again on the next visit until installed.
  */
 
 import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
@@ -12,29 +11,8 @@ import { GlassCard } from '../components/common/GlassCard';
 import { Presence } from '../components/common/Presence';
 import { Drawer } from '../components/overlays/Drawer';
 import { DeviceMobile, DotsThree, Plus, UploadSimple } from '../icons';
-import { toISODate } from '../lib/dates';
 import { INSTALL_PLATFORM, installPlatform, promptInstall, subscribeInstall } from '../lib/installPrompt';
 import { useSheetSwipeDismiss } from './useSheetSwipeDismiss';
-
-const DISMISS_KEY = 'db-install-dismissed';
-
-/** Storage can throw in private mode; when it does, show the banner. */
-function dismissedToday(): boolean {
-  try {
-    return window.localStorage.getItem(DISMISS_KEY) === toISODate(new Date());
-  } catch (err) {
-    console.warn('Install banner: could not read dismissal', err);
-    return false;
-  }
-}
-
-function rememberDismissal(): void {
-  try {
-    window.localStorage.setItem(DISMISS_KEY, toISODate(new Date()));
-  } catch (err) {
-    console.warn('Install banner: could not save dismissal', err);
-  }
-}
 
 const IOS_STEPS = [
   {
@@ -60,12 +38,11 @@ export function InstallPrompt() {
     installPlatform,
     () => INSTALL_PLATFORM.none,
   );
-  const [dismissed, setDismissed] = useState(dismissedToday);
+  const [dismissed, setDismissed] = useState(false);
   const [stepsOpen, setStepsOpen] = useState(false);
   const bodyRef = useRef<HTMLDivElement | null>(null);
 
   const dismiss = useCallback(() => {
-    rememberDismissal();
     setDismissed(true);
   }, []);
 
@@ -113,7 +90,7 @@ export function InstallPrompt() {
               <Button type="button" variant="primary" size="sm" onClick={handleAction}>
                 {platform === INSTALL_PLATFORM.native ? 'Install' : 'How'}
               </Button>
-              <CloseButton ariaLabel="Not today" onClick={dismiss} />
+              <CloseButton ariaLabel="Dismiss install banner" onClick={dismiss} />
             </GlassCard>
           </Presence>
         )}

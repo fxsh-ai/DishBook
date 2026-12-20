@@ -78,7 +78,7 @@ describe('InstallPrompt', () => {
     expect(screen.queryByRole('region', { name: 'Add Dishbook to your home screen' })).not.toBeInTheDocument();
   });
 
-  it('shows the iPhone banner, opens Add to Home Screen steps, and hides for the day when closed', async () => {
+  it('shows the iPhone banner, opens Add to Home Screen steps, and reappears on the next visit', async () => {
     const user = userEvent.setup();
     setNavigator({
       userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15',
@@ -99,10 +99,10 @@ describe('InstallPrompt', () => {
       expect(screen.queryByRole('region', { name: 'Add Dishbook to your home screen' })).not.toBeInTheDocument();
     });
 
-    // Persists dismissal across remounts on the same day.
+    // Shows again on the next visit until installed as a standalone app.
     unmount();
     render(<InstallPrompt />);
-    expect(screen.queryByRole('region', { name: 'Add Dishbook to your home screen' })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Add Dishbook to your home screen' })).toBeInTheDocument();
   });
 
   it('stays hidden when already installed in standalone mode or under webdriver', () => {
@@ -124,14 +124,14 @@ describe('InstallPrompt', () => {
     expect(screen.queryByRole('region', { name: 'Add Dishbook to your home screen' })).not.toBeInTheDocument();
   });
 
-  it('dismisses for the day when Not today is clicked', async () => {
+  it('hides for the current visit when dismissed', async () => {
     const user = userEvent.setup();
     setNavigator({
       userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15',
     });
 
     render(<InstallPrompt />);
-    await user.click(screen.getByRole('button', { name: 'Not today' }));
+    await user.click(screen.getByRole('button', { name: 'Dismiss install banner' }));
     await waitFor(() => {
       expect(screen.queryByRole('region', { name: 'Add Dishbook to your home screen' })).not.toBeInTheDocument();
     });
