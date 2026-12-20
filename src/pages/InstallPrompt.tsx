@@ -101,10 +101,10 @@ export function InstallPrompt() {
     <>
       <AnimatePresence initial={false}>
         {visible && (
-          <Presence key="install-banner" kind="glass" expand collapse>
+          <Presence key="install-banner" kind="glass" expand collapse className="dl-install-sticky">
             <GlassCard
-              solid
               className="dl-install-banner shape-band-control"
+              padding="var(--space-1) var(--space-1) var(--space-1) var(--space-3)"
               role="region"
               aria-label="Add Dishbook to your home screen"
             >
