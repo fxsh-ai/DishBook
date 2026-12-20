@@ -91,7 +91,7 @@ describe('InstallPrompt', () => {
     await user.click(screen.getByRole('button', { name: 'How' }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByText('Add Dishbook to your home screen')).toBeInTheDocument();
-    expect(screen.getByText('Scroll down and tap Add to Home Screen, then Add.')).toBeInTheDocument();
+    expect(screen.getByText('Tap View More, then tap Add to Home Screen.')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Got it' }));
     await waitFor(() => {

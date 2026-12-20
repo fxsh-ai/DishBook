@@ -10,25 +10,25 @@ import { CloseButton } from '../components/common/CloseButton';
 import { GlassCard } from '../components/common/GlassCard';
 import { Presence } from '../components/common/Presence';
 import { Drawer } from '../components/overlays/Drawer';
-import { DeviceMobile, DotsThree, Plus, UploadSimple } from '../icons';
+import { DeviceMobile, Plus, TextAlignLeft, UploadSimple } from '../icons';
 import { INSTALL_PLATFORM, installPlatform, promptInstall, subscribeInstall } from '../lib/installPrompt';
 import { useSheetSwipeDismiss } from './useSheetSwipeDismiss';
 
 const IOS_STEPS = [
   {
-    id: 'more',
-    icon: DotsThree,
-    text: 'Tap the More button next to the address bar or at the bottom of Safari.',
+    id: 'menu',
+    icon: TextAlignLeft,
+    text: "Tap the menu icon on the left of the address bar. If you don't see it, tap the address bar first.",
   },
   {
     id: 'share',
     icon: UploadSimple,
-    text: "Tap Share. If you don't see it, tap More first.",
+    text: 'Tap Share.',
   },
   {
     id: 'add',
     icon: Plus,
-    text: 'Scroll down and tap Add to Home Screen, then Add.',
+    text: 'Tap View More, then tap Add to Home Screen.',
   },
 ] as const;
 
@@ -78,10 +78,10 @@ export function InstallPrompt() {
     <>
       <AnimatePresence initial={false}>
         {visible && (
-          <Presence key="install-banner" kind="glass" expand collapse className="dl-install-sticky">
+          <Presence key="install-banner" kind="glass" collapse className="dl-install-sticky">
             <GlassCard
+              solid
               className="dl-install-banner shape-band-control"
-              padding="var(--space-1) var(--space-1) var(--space-1) var(--space-3)"
               role="region"
               aria-label="Add Dishbook to your home screen"
             >
