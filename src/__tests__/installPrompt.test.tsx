@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startInstallTracking } from '../lib/installPrompt';
-import { InstallPrompt } from '../pages/InstallPrompt';
+import { InstallPrompt } from '../components/display/InstallPrompt';
 
 type NavOverrides = {
   userAgent?: string;
@@ -74,7 +74,7 @@ describe('InstallPrompt', () => {
   });
 
   it('stays hidden on desktop browsers with no native install prompt', () => {
-    render(<InstallPrompt />);
+    render(<InstallPrompt appName="Dishbook" />);
     expect(screen.queryByRole('region', { name: 'Add Dishbook to your home screen' })).not.toBeInTheDocument();
   });
 
@@ -85,7 +85,7 @@ describe('InstallPrompt', () => {
       maxTouchPoints: 5,
     });
 
-    const { unmount } = render(<InstallPrompt />);
+    const { unmount } = render(<InstallPrompt appName="Dishbook" />);
     expect(screen.getByRole('region', { name: 'Add Dishbook to your home screen' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'How' }));
@@ -101,7 +101,7 @@ describe('InstallPrompt', () => {
 
     // Shows again on the next visit until installed as a standalone app.
     unmount();
-    render(<InstallPrompt />);
+    render(<InstallPrompt appName="Dishbook" />);
     expect(screen.getByRole('region', { name: 'Add Dishbook to your home screen' })).toBeInTheDocument();
   });
 
@@ -110,17 +110,17 @@ describe('InstallPrompt', () => {
       userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15',
       standalone: true,
     });
-    const { rerender } = render(<InstallPrompt />);
+    const { rerender } = render(<InstallPrompt appName="Dishbook" />);
     expect(screen.queryByRole('region', { name: 'Add Dishbook to your home screen' })).not.toBeInTheDocument();
 
     setNavigator({ standalone: false });
     setDisplayModeStandalone(true);
-    rerender(<InstallPrompt />);
+    rerender(<InstallPrompt appName="Dishbook" />);
     expect(screen.queryByRole('region', { name: 'Add Dishbook to your home screen' })).not.toBeInTheDocument();
 
     setDisplayModeStandalone(false);
     setNavigator({ webdriver: true });
-    rerender(<InstallPrompt />);
+    rerender(<InstallPrompt appName="Dishbook" />);
     expect(screen.queryByRole('region', { name: 'Add Dishbook to your home screen' })).not.toBeInTheDocument();
   });
 
@@ -130,7 +130,7 @@ describe('InstallPrompt', () => {
       userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15',
     });
 
-    render(<InstallPrompt />);
+    render(<InstallPrompt appName="Dishbook" />);
     await user.click(screen.getByRole('button', { name: 'Dismiss install banner' }));
     await waitFor(() => {
       expect(screen.queryByRole('region', { name: 'Add Dishbook to your home screen' })).not.toBeInTheDocument();
@@ -147,7 +147,7 @@ describe('InstallPrompt', () => {
     });
 
     try {
-      render(<InstallPrompt />);
+      render(<InstallPrompt appName="Dishbook" />);
       expect(screen.queryByRole('region', { name: 'Add Dishbook to your home screen' })).not.toBeInTheDocument();
 
       act(() => {

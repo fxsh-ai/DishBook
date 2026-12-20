@@ -11,6 +11,7 @@ import { FilterChipGroup } from '../components/forms/FilterChipGroup';
 import { NumberField } from '../components/forms/NumberField';
 import { Banner } from '../components/display/Banner';
 import { EmptyState } from '../components/display/EmptyState';
+import { InstallPrompt } from '../components/display/InstallPrompt';
 import { Skeleton } from '../components/display/Skeleton';
 import { Toast } from '../components/overlays/Toast';
 import { ApiError, fetchRestaurants, fetchSession, logoutFamily } from '../domain/api';
@@ -23,7 +24,6 @@ import {
 } from '../domain/types';
 import { ArrowUp, Camera, ForkKnife, IconProvider, Plus, SignOut } from '../icons';
 import { SWIPE_BACKDROP_ATTR, SWIPE_PAGE_ATTR, useEdgeSwipeBack, useRestaurantHistory, useSmoothScrollToTop } from './navigationHooks';
-import { InstallPrompt } from './InstallPrompt';
 import { PasscodeGate } from './PasscodeGate';
 import { QuickLogDrawer } from './QuickLogDrawer';
 import { RestaurantCard } from './RestaurantCard';
@@ -440,7 +440,7 @@ function DishbookShell() {
             />
           </header>
 
-          <InstallPrompt />
+          <InstallPrompt appName="Dishbook" />
 
           <section className="dl-controls" aria-label="Search and sort">
             <SearchInput value={query} onChange={setQuery} label="Search restaurant, city, or dish" />
