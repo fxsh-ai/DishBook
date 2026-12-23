@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { AnimatePresence } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
+import { effects, springs, useReducedMotionSetting } from '../animations/motion';
 import { Button } from '../components/common/Button';
 import { IconButton } from '../components/common/IconButton';
-import { Presence } from '../components/common/Presence';
 import { TextField } from '../components/common/TextField';
 import { FilterChipGroup } from '../components/forms/FilterChipGroup';
+import { Collapsible, CollapsibleRoot } from '../components/navigation/Collapsible';
 import {
   DEFAULT_FAMILY,
   addFamilyMember,
@@ -28,6 +29,7 @@ export interface WhoAtePickerProps {
 
 /** Family chips on one line (Select all in the header so all four core names fit without scrolling). */
 export function WhoAtePicker({ value, onChange, ratings, onRatingsChange, disabled }: WhoAtePickerProps) {
+  const reduceMotion = useReducedMotionSetting();
   const [added, setAdded] = useState(readAddedFamily);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState('');
@@ -46,6 +48,7 @@ export function WhoAtePicker({ value, onChange, ratings, onRatingsChange, disabl
   const options = [...family, ...oneOffs].map((n) => ({ value: n, label: n }));
   // Eaters are saved comma-separated with optional :N ratings, so a name cannot hold a comma or colon.
   const trimmed = draft.replace(/[,:]/g, ' ').trim();
+  const showSubRatings = Boolean(onRatingsChange && picked.length > 0);
 
   function toggleAll() {
     if (allCorePicked) {
@@ -148,10 +151,10 @@ export function WhoAtePicker({ value, onChange, ratings, onRatingsChange, disabl
           ))}
         </div>
       )}
-      <AnimatePresence initial={false}>
-        {adding && (
-          <Presence key="add-name" kind="glass" expand collapse>
-            <div className="dl-who-ate-add">
+      <div className="dl-who-ate-disclosures">
+        <CollapsibleRoot open={adding}>
+          <Collapsible>
+            <div className="dl-who-ate-add dl-who-ate-disclosure-inner">
               <TextField
                 aria-label="Name"
                 placeholder="Guest name (kept 1 week)"
@@ -175,49 +178,67 @@ export function WhoAtePicker({ value, onChange, ratings, onRatingsChange, disabl
                 Add
               </Button>
             </div>
-          </Presence>
-        )}
-      </AnimatePresence>
-      <AnimatePresence initial={false}>
-        {onRatingsChange && picked.length > 0 && (
-          <Presence key="sub-ratings" kind="glass" expand collapse>
-            <div className="dl-sub-ratings" role="group" aria-label="Individual ratings">
-              <p className="dl-sub-ratings-label">Individual ratings (optional)</p>
-              <div className="dl-sub-ratings-list">
-                {picked.map((person) => {
-                  const current = lookupEaterRating(person, ratings);
-                  return (
-                    <div key={person} className="dl-sub-rating-row">
-                      <span className="dl-sub-rating-name">{person}</span>
-                      <div className="dl-sub-rating-btns" role="group" aria-label={`${person}'s rating`}>
-                        {RATING_DEFINITIONS.map((def) => {
-                          const isSelected = current === def.value;
-                          return (
-                            <Button
-                              key={def.value}
-                              type="button"
-                              variant={isSelected ? 'primary' : 'secondary'}
-                              size="sm"
-                              disabled={disabled}
-                              selected={isSelected}
-                              aria-pressed={isSelected}
-                              aria-label={`Rate ${person} ${def.value} out of 5`}
-                              className="dl-sub-rating-btn"
-                              onClick={() => togglePersonRating(person, def.value)}
-                            >
-                              {def.value}
-                            </Button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
+          </Collapsible>
+        </CollapsibleRoot>
+        <CollapsibleRoot open={showSubRatings}>
+          <Collapsible>
+            <div className="dl-who-ate-disclosure-inner">
+              <div className="dl-sub-ratings" role="group" aria-label="Individual ratings">
+                <p className="dl-sub-ratings-label">Individual ratings (optional)</p>
+                <div className="dl-sub-ratings-list">
+                  <AnimatePresence initial={false}>
+                    {picked.map((person) => {
+                      const current = lookupEaterRating(person, ratings);
+                      return (
+                        <motion.div
+                          key={person}
+                          layout={!reduceMotion}
+                          initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -6, height: 0 }}
+                          animate={{ opacity: 1, y: 0, height: 'auto' }}
+                          exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -6, height: 0 }}
+                          transition={{
+                            layout: springs.snappy,
+                            y: springs.snappy,
+                            height: springs.snappy,
+                            opacity: effects.snappy,
+                          }}
+                          className="dl-sub-rating-motion"
+                        >
+                          <div className="dl-sub-rating-row">
+                            <span className="dl-sub-rating-name">{person}</span>
+                            <div className="dl-sub-rating-btns" role="group" aria-label={`${person}'s rating`}>
+                              {RATING_DEFINITIONS.map((def) => {
+                                const isSelected = current === def.value;
+                                return (
+                                  <Button
+                                    key={def.value}
+                                    type="button"
+                                    variant={isSelected ? 'primary' : 'secondary'}
+                                    size="sm"
+                                    disabled={disabled}
+                                    selected={isSelected}
+                                    aria-pressed={isSelected}
+                                    aria-label={`Rate ${person} ${def.value} out of 5`}
+                                    className="dl-sub-rating-btn"
+                                    onClick={() => togglePersonRating(person, def.value)}
+                                  >
+                                    {def.value}
+                                  </Button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </motion.div>
+                      );
+                    })}
+                  </AnimatePresence>
+                </div>
               </div>
             </div>
-          </Presence>
-        )}
-      </AnimatePresence>
+          </Collapsible>
+        </CollapsibleRoot>
+      </div>
     </div>
   );
 }
+

@@ -8,6 +8,7 @@ import {
   attachDishesToRestaurant,
   findOrCreateRestaurant,
   mapRestaurantRow,
+  UNPLACED_RESTAURANT_ID,
   type DishRow,
   type RestaurantRow,
 } from '../_lib/records.ts';
@@ -52,7 +53,10 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
 
   // Compute area counts across all logged restaurants so area filter chips always show full options.
   const areaCounts = new Map<string, { area: string; restaurantCount: number; dishCount: number }>();
+  let totalRealRestaurants = 0;
   for (const r of allRestaurants) {
+    if (r.id === UNPLACED_RESTAURANT_ID || r.external_place_id === UNPLACED_RESTAURANT_ID) continue;
+    totalRealRestaurants += 1;
     const key = r.area.toLowerCase();
     const countDishes = dishesByRestaurant.get(r.id)?.length ?? 0;
     const existing = areaCounts.get(key);
@@ -64,9 +68,14 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     }
   }
 
-  let hydrated = allRestaurants.map((r) =>
-    attachDishesToRestaurant(r, dishesByRestaurant.get(r.id) ?? [], ratingsMap.get(r.id)),
-  );
+  let hydrated = allRestaurants
+    .filter((r) => {
+      if (r.id === UNPLACED_RESTAURANT_ID || r.external_place_id === UNPLACED_RESTAURANT_ID) {
+        return (dishesByRestaurant.get(r.id)?.length ?? 0) > 0;
+      }
+      return true;
+    })
+    .map((r) => attachDishesToRestaurant(r, dishesByRestaurant.get(r.id) ?? [], ratingsMap.get(r.id)));
 
   if (areaFilter) {
     hydrated = hydrated.filter((r) => r.area.toLowerCase() === areaFilter);
@@ -113,7 +122,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   return jsonResponse({
     restaurants: hydrated,
     areas,
-    totalRestaurants: allRestaurants.length,
+    totalRestaurants: totalRealRestaurants,
     totalDishes: allDishes.length,
   });
 };

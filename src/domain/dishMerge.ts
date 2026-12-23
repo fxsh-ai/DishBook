@@ -1,6 +1,15 @@
 import type { EnrichedRestaurantPatch } from './api';
 import type { OutboxItem } from './offlineStore';
-import type { Dish, Restaurant, RestaurantWithDishes } from './types';
+import {
+  isGenericArea,
+  isUnplacedRestaurant,
+  UNPLACED_RESTAURANT_AREA,
+  UNPLACED_RESTAURANT_ID,
+  UNPLACED_RESTAURANT_NAME,
+  type Dish,
+  type Restaurant,
+  type RestaurantWithDishes,
+} from './types';
 
 function sortDishes(dishes: Dish[]): Dish[] {
   return [...dishes].sort((a, b) => {
@@ -61,7 +70,10 @@ export function mergeCreatedDish(
   if (idx === -1) {
     return [withComputedStats(created.restaurant, [created.dish]), ...base];
   }
-  const existing = base[idx]!;
+  const existing = base[idx];
+  if (!existing) {
+    return [withComputedStats(created.restaurant, [created.dish]), ...base];
+  }
   const nextDishes = [
     created.dish,
     ...existing.dishes.filter((d) => d.id !== created.dish.id && (!tempDishId || d.id !== tempDishId)),
@@ -80,18 +92,56 @@ export function mergeCreatedDish(
   return base.map((r, i) => (i === idx ? merged : r));
 }
 
-/** Merges an updated dish into the in-memory list without a full refetch. */
-export function mergeUpdatedDish(restaurants: RestaurantWithDishes[], updatedDish: Dish): RestaurantWithDishes[] {
-  const idx = restaurants.findIndex((r) => r.id === updatedDish.restaurantId);
-  if (idx === -1) return restaurants;
-  const existing = restaurants[idx]!;
-  const nextDishes = existing.dishes.map((d) => (d.id === updatedDish.id ? updatedDish : d));
-  const nextRestaurant: Restaurant = {
-    ...existing,
-    updatedAt: Math.max(existing.updatedAt, updatedDish.updatedAt),
-  };
-  const merged = withComputedStats(nextRestaurant, nextDishes);
-  return restaurants.map((r, i) => (i === idx ? merged : r));
+/** Merges an updated dish into the in-memory list without a full refetch, handling restaurant moves. */
+export function mergeUpdatedDish(
+  restaurants: RestaurantWithDishes[],
+  updatedDish: Dish,
+  movedToRestaurant?: Restaurant,
+): RestaurantWithDishes[] {
+  const sourceIdx = restaurants.findIndex((r) => r.dishes.some((d) => d.id === updatedDish.id));
+  const sourceRestaurant = sourceIdx >= 0 ? restaurants[sourceIdx] ?? null : null;
+
+  // Same restaurant update (normal case).
+  if (sourceRestaurant && sourceRestaurant.id === updatedDish.restaurantId) {
+    const nextDishes = sourceRestaurant.dishes.map((d) => (d.id === updatedDish.id ? updatedDish : d));
+    const nextRestaurant: Restaurant = {
+      ...sourceRestaurant,
+      updatedAt: Math.max(sourceRestaurant.updatedAt, updatedDish.updatedAt),
+    };
+    const merged = withComputedStats(nextRestaurant, nextDishes);
+    return restaurants.map((r, i) => (i === sourceIdx ? merged : r));
+  }
+
+  // Cross-restaurant move (e.g., assigning a place to an unplaced photo).
+  const afterRemoval = restaurants
+    .map((r) => {
+      if (!r.dishes.some((d) => d.id === updatedDish.id)) return r;
+      const remaining = r.dishes.filter((d) => d.id !== updatedDish.id);
+      if (remaining.length === 0 && isUnplacedRestaurant(r)) return null;
+      return withComputedStats(r, remaining);
+    })
+    .filter((r): r is RestaurantWithDishes => r !== null);
+
+  const targetIdx = afterRemoval.findIndex((r) => r.id === updatedDish.restaurantId);
+  const target = targetIdx >= 0 ? afterRemoval[targetIdx] : undefined;
+  if (target) {
+    const mergedTarget: Restaurant = movedToRestaurant
+      ? {
+          ...target,
+          ...movedToRestaurant,
+          updatedAt: Math.max(target.updatedAt, movedToRestaurant.updatedAt, updatedDish.updatedAt),
+        }
+      : { ...target, updatedAt: Math.max(target.updatedAt, updatedDish.updatedAt) };
+    const nextDishes = [updatedDish, ...target.dishes.filter((d) => d.id !== updatedDish.id)];
+    const merged = withComputedStats(mergedTarget, nextDishes);
+    return afterRemoval.map((r, i) => (i === targetIdx ? merged : r));
+  }
+
+  if (movedToRestaurant) {
+    return [withComputedStats(movedToRestaurant, [updatedDish]), ...afterRemoval];
+  }
+
+  return afterRemoval;
 }
 
 /** Removes a deleted dish locally without a full refetch. */
@@ -100,11 +150,14 @@ export function mergeDeletedDish(
   restaurantId: string,
   dishId: string,
 ): RestaurantWithDishes[] {
-  return restaurants.map((r) => {
-    if (r.id !== restaurantId) return r;
-    const remaining = r.dishes.filter((d) => d.id !== dishId);
-    return withComputedStats(r, remaining);
-  });
+  return restaurants
+    .map((r) => {
+      if (r.id !== restaurantId) return r;
+      const remaining = r.dishes.filter((d) => d.id !== dishId);
+      if (remaining.length === 0 && isUnplacedRestaurant(r)) return null;
+      return withComputedStats(r, remaining);
+    })
+    .filter((r): r is RestaurantWithDishes => r !== null);
 }
 
 /** Merges updated restaurant metadata locally without a full refetch. */
@@ -127,7 +180,7 @@ export function mergeDeletedRestaurant(
   return restaurants.filter((r) => r.id !== restaurantId);
 }
 
-/** Applies enriched coordinates and Google/Yelp ratings to restaurants in memory. */
+/** Applies enriched coordinates, area, and Google/Yelp ratings to restaurants in memory. */
 export function mergeEnrichedRestaurants(
   restaurants: RestaurantWithDishes[],
   patches: EnrichedRestaurantPatch[],
@@ -139,8 +192,10 @@ export function mergeEnrichedRestaurants(
     const p = byId.get(r.id);
     if (!p) return r;
     changed = true;
+    const nextArea = p.area && (isGenericArea(r.area) || !isGenericArea(p.area)) ? p.area : r.area;
     return {
       ...r,
+      area: nextArea,
       lat: p.lat ?? r.lat,
       lng: p.lng ?? r.lng,
       address: p.address ?? r.address,
@@ -165,21 +220,38 @@ export function applyOutboxToRestaurants(
   let state = restaurants;
   for (const item of items) {
     if (item.type === 'createDish') {
-      const targetId = item.payload.restaurantId ?? item.tempRestaurantId ?? `temp-place-${item.id}`;
+      const isUnplaced =
+        item.payload.restaurantId === UNPLACED_RESTAURANT_ID ||
+        (!item.payload.restaurantId && !item.payload.restaurantName);
+      const targetId = isUnplaced
+        ? UNPLACED_RESTAURANT_ID
+        : (item.payload.restaurantId ?? item.tempRestaurantId ?? `temp-place-${item.id}`);
       const existingPlace = state.find((r) => r.id === targetId);
       const place: Restaurant = existingPlace
         ? { ...existingPlace, updatedAt: Math.max(existingPlace.updatedAt, item.createdAt) }
-        : {
-            id: targetId,
-            name: item.payload.restaurantName || item.placeName,
-            area: item.payload.restaurantArea || 'Unknown',
-            address: item.payload.restaurantAddress ?? null,
-            lat: item.payload.lat ?? null,
-            lng: item.payload.lng ?? null,
-            externalPlaceId: item.payload.externalPlaceId ?? null,
-            createdAt: item.createdAt,
-            updatedAt: item.createdAt,
-          };
+        : isUnplaced
+          ? {
+              id: UNPLACED_RESTAURANT_ID,
+              name: UNPLACED_RESTAURANT_NAME,
+              area: UNPLACED_RESTAURANT_AREA,
+              address: null,
+              lat: null,
+              lng: null,
+              externalPlaceId: UNPLACED_RESTAURANT_ID,
+              createdAt: item.createdAt,
+              updatedAt: item.createdAt,
+            }
+          : {
+              id: targetId,
+              name: item.payload.restaurantName || item.placeName,
+              area: item.payload.restaurantArea || 'Unknown',
+              address: item.payload.restaurantAddress ?? null,
+              lat: item.payload.lat ?? null,
+              lng: item.payload.lng ?? null,
+              externalPlaceId: item.payload.externalPlaceId ?? null,
+              createdAt: item.createdAt,
+              updatedAt: item.createdAt,
+            };
       const dish: Dish = {
         id: item.tempDishId,
         restaurantId: place.id,
@@ -194,7 +266,7 @@ export function applyOutboxToRestaurants(
       };
       state = mergeCreatedDish(state, { dish, restaurant: place });
     } else if (item.type === 'updateDish') {
-      const place = state.find((r) => r.id === item.restaurantId);
+      const place = state.find((r) => r.id === item.restaurantId) ?? state.find((r) => r.dishes.some((d) => d.id === item.dishId));
       const existingDish = place?.dishes.find((d) => d.id === item.dishId);
       if (existingDish) {
         const nextPhotoUrl = item.photoBlob
@@ -202,15 +274,41 @@ export function applyOutboxToRestaurants(
           : item.payload.removePhoto
             ? null
             : existingDish.photoUrl;
-        state = mergeUpdatedDish(state, {
-          ...existingDish,
-          name: item.payload.name !== undefined ? item.payload.name : existingDish.name,
-          rating: item.payload.rating !== undefined ? item.payload.rating : existingDish.rating,
-          notes: item.payload.notes !== undefined ? item.payload.notes : existingDish.notes,
-          loggedBy: item.payload.loggedBy !== undefined ? item.payload.loggedBy : existingDish.loggedBy,
-          photoUrl: nextPhotoUrl,
-          updatedAt: item.createdAt,
-        });
+
+        let targetRestaurantId = existingDish.restaurantId;
+        let movedRestaurant: Restaurant | undefined;
+        if (item.payload.restaurantId && item.payload.restaurantId !== existingDish.restaurantId) {
+          targetRestaurantId = item.payload.restaurantId;
+        } else if (!item.payload.restaurantId && item.payload.restaurantName) {
+          const tempTargetId = item.tempTargetRestaurantId ?? `temp-place-${item.id}`;
+          targetRestaurantId = tempTargetId;
+          movedRestaurant = {
+            id: tempTargetId,
+            name: item.payload.restaurantName,
+            area: item.payload.restaurantArea || 'Unknown',
+            address: item.payload.restaurantAddress ?? null,
+            lat: item.payload.lat ?? null,
+            lng: item.payload.lng ?? null,
+            externalPlaceId: item.payload.externalPlaceId ?? null,
+            createdAt: item.createdAt,
+            updatedAt: item.createdAt,
+          };
+        }
+
+        state = mergeUpdatedDish(
+          state,
+          {
+            ...existingDish,
+            restaurantId: targetRestaurantId,
+            name: item.payload.name !== undefined ? item.payload.name : existingDish.name,
+            rating: item.payload.rating !== undefined ? item.payload.rating : existingDish.rating,
+            notes: item.payload.notes !== undefined ? item.payload.notes : existingDish.notes,
+            loggedBy: item.payload.loggedBy !== undefined ? item.payload.loggedBy : existingDish.loggedBy,
+            photoUrl: nextPhotoUrl,
+            updatedAt: item.createdAt,
+          },
+          movedRestaurant,
+        );
       }
     } else if (item.type === 'deleteDish') {
       state = mergeDeletedDish(state, item.restaurantId, item.dishId);
@@ -225,3 +323,4 @@ export function applyOutboxToRestaurants(
   }
   return state;
 }
+

@@ -4,9 +4,11 @@ import type { Env } from '../_lib/env.ts';
 import { errorResponse, jsonResponse, verifySameOrigin } from '../_lib/http.ts';
 import { prepareSaveDishPhotoStatement, runWithPhotoTableFallback } from '../_lib/photoStore.ts';
 import {
+  ensureUnplacedRestaurant,
   findOrCreateRestaurant,
   mapDishRow,
   mapRestaurantRow,
+  UNPLACED_RESTAURANT_ID,
   type DishRow,
   type RestaurantRow,
 } from '../_lib/records.ts';
@@ -17,24 +19,20 @@ import {
   type VerifiedImageMime,
 } from '../_lib/uploadValidation.ts';
 
-const createDishFieldsSchema = z
-  .object({
-    restaurantId: z.string().trim().min(1).max(100).optional(),
-    restaurantName: z.string().trim().min(1).max(120).optional(),
-    restaurantArea: z.string().trim().min(1).max(80).optional(),
-    restaurantAddress: z.string().trim().max(240).optional().nullable(),
-    lat: z.number().min(-90).max(90).optional().nullable(),
-    lng: z.number().min(-180).max(180).optional().nullable(),
-    externalPlaceId: z.string().trim().max(200).optional().nullable(),
-    name: z.string().trim().max(120).default(''),
-    rating: z.number().int().min(1, 'Rating must be 1 to 5').max(5, 'Rating must be 1 to 5').nullable().default(null),
-    notes: z.string().trim().max(500).optional().nullable(),
-    loggedBy: z.string().trim().max(240).optional().nullable(),
-    eatenAt: z.number().int().positive().optional(),
-  })
-  .refine((v) => Boolean(v.restaurantId || v.restaurantName), {
-    message: 'Either restaurantId or restaurantName is required',
-  });
+const createDishFieldsSchema = z.object({
+  restaurantId: z.string().trim().min(1).max(100).optional(),
+  restaurantName: z.string().trim().min(1).max(120).optional(),
+  restaurantArea: z.string().trim().min(1).max(80).optional(),
+  restaurantAddress: z.string().trim().max(240).optional().nullable(),
+  lat: z.number().min(-90).max(90).optional().nullable(),
+  lng: z.number().min(-180).max(180).optional().nullable(),
+  externalPlaceId: z.string().trim().max(200).optional().nullable(),
+  name: z.string().trim().max(120).default(''),
+  rating: z.number().int().min(1, 'Rating must be 1 to 5').max(5, 'Rating must be 1 to 5').nullable().default(null),
+  notes: z.string().trim().max(500).optional().nullable(),
+  loggedBy: z.string().trim().max(240).optional().nullable(),
+  eatenAt: z.number().int().positive().optional(),
+});
 
 type MultipartEntry = string | File | null;
 
@@ -136,7 +134,13 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const now = Date.now();
   let restaurantRow: RestaurantRow | null = null;
 
-  if (data.restaurantId) {
+  if (data.restaurantId === UNPLACED_RESTAURANT_ID || (!data.restaurantId && !data.restaurantName)) {
+    const hasContent = Boolean(photo || data.name.trim() || data.notes?.trim() || data.rating !== null);
+    if (!hasContent) {
+      return errorResponse('Add a photo, dish name, rating, note, or restaurant', 422);
+    }
+    restaurantRow = await ensureUnplacedRestaurant(env, now);
+  } else if (data.restaurantId) {
     restaurantRow = await env.DB.prepare('SELECT * FROM restaurants WHERE id = ?')
       .bind(data.restaurantId)
       .first<RestaurantRow>();

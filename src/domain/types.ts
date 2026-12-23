@@ -29,6 +29,22 @@ export interface Restaurant {
   updatedAt: number;
 }
 
+export const UNPLACED_RESTAURANT_ID = '__unplaced__';
+export const UNPLACED_RESTAURANT_NAME = 'Needs a place';
+export const UNPLACED_RESTAURANT_AREA = 'Unplaced';
+
+export function isUnplacedRestaurant(
+  restaurant: Pick<Restaurant, 'id' | 'externalPlaceId'> | null | undefined,
+): boolean {
+  if (!restaurant) return false;
+  return restaurant.id === UNPLACED_RESTAURANT_ID || restaurant.externalPlaceId === UNPLACED_RESTAURANT_ID;
+}
+
+export function isGenericArea(area?: string | null): boolean {
+  const norm = (area ?? '').trim().toLowerCase();
+  return !norm || norm === 'unknown' || norm === 'other' || norm === 'nearby';
+}
+
 export interface RestaurantWithDishes extends Restaurant {
   dishCount: number;
   avgRating: number | null;

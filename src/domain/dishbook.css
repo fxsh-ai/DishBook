@@ -808,6 +808,15 @@ body {
   font-size: var(--text-xs);
 }
 
+.dl-who-ate-disclosures {
+  display: flex;
+  flex-direction: column;
+}
+
+.dl-who-ate-disclosure-inner {
+  padding-top: var(--space-2);
+}
+
 .dl-sub-ratings {
   display: flex;
   flex-direction: column;
@@ -826,7 +835,14 @@ body {
 .dl-sub-ratings-list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+}
+
+.dl-sub-rating-motion {
+  overflow: hidden;
+}
+
+.dl-sub-rating-motion + .dl-sub-rating-motion .dl-sub-rating-row {
+  padding-top: var(--space-2);
 }
 
 .dl-sub-rating-row {
@@ -860,6 +876,108 @@ body {
   font-size: var(--text-xs);
   font-weight: var(--font-weight-semibold);
   font-variant-numeric: tabular-nums;
+}
+
+/* Dish name menu autocomplete */
+.dl-dish-autocomplete {
+  display: flex;
+  flex-direction: column;
+}
+
+.dl-dish-suggest-panel {
+  padding-top: var(--space-2);
+}
+
+.dl-dish-suggestions {
+  max-block-size: calc(48px * 3.5);
+}
+
+.dl-dish-suggest-active {
+  background: var(--color-selection);
+}
+
+/* Unplaced photos tray on main list & unplaced review controls */
+.dl-unplaced-tray {
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  text-align: left;
+  background: var(--color-surface);
+}
+
+.dl-unplaced-tray-info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  flex: 1;
+}
+
+.dl-unplaced-tray-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.dl-unplaced-tray-title {
+  font-size: var(--text-base);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-fg);
+}
+
+.dl-unplaced-tray-sub {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--color-fg-muted);
+}
+
+.dl-unplaced-tray-thumbs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+}
+
+.dl-unplaced-tray-thumb {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--radius-xs);
+  object-fit: cover;
+  display: block;
+  background: var(--color-surface-sunken);
+}
+
+.dl-unplaced-tray-icon {
+  color: var(--color-accent-text);
+  flex-shrink: 0;
+}
+
+.dl-unplaced-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.dl-unplaced-bulk-picker {
+  width: 100%;
+  padding-top: var(--space-2);
+}
+
+.dl-ext-source {
+  font-weight: var(--font-weight-semibold);
+}
+
+.dl-ext-score {
+  font-variant-numeric: tabular-nums;
+}
+
+.dl-ext-score[data-muted='true'] {
+  color: var(--color-fg-muted);
+  font-weight: var(--font-weight-regular);
 }
 
 /* Big cards press lightly and settle without the overshoot small buttons use. */

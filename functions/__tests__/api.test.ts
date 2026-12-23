@@ -1,6 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import type { Env } from '../api/_lib/env.ts';
-import { extractAreaFromNominatim, haversineMeters, lookupNearbyExternalPlaces } from '../api/_lib/geo.ts';
+import {
+  enrichRestaurantMetadata,
+  extractYelpBizUrl,
+  parseGoogleRatingFromHtml,
+  parseYelpRatingFromHtml,
+} from '../api/_lib/externalRatings.ts';
+import {
+  extractAreaFromNominatim,
+  haversineMeters,
+  lookupNearbyExternalPlaces,
+  searchExternalPlacesByText,
+} from '../api/_lib/geo.ts';
+import {
+  detectCuisine,
+  extractMenuItemsFromHtml,
+  extractMenuItemsFromJsonLd,
+  isSafePublicHttpUrl,
+  lookupRestaurantMenu,
+} from '../api/_lib/menuLookup.ts';
+import { UNPLACED_RESTAURANT_ID } from '../api/_lib/records.ts';
 import { detectVerifiedImageMime } from '../api/_lib/uploadValidation.ts';
 import { onRequestPost as loginPost } from '../api/auth/login.ts';
 import { onRequestPost as logoutPost } from '../api/auth/logout.ts';
@@ -10,6 +29,7 @@ import { onRequestDelete as dishDelete, onRequestPatch as dishPatch } from '../a
 import { onRequestGet as nearbyGet } from '../api/nearby.ts';
 import { onRequestGet as photoGet } from '../api/photos/[id].ts';
 import { onRequestGet as restaurantsGet } from '../api/restaurants/index.ts';
+import { onRequestGet as restaurantMenuGet } from '../api/restaurants/menu.ts';
 import { onRequestDelete as restaurantDelete } from '../api/restaurants/[id].ts';
 import { onRequestPatch as restaurantRatingsPatch } from '../api/restaurants/[id]/ratings.ts';
 
@@ -22,6 +42,7 @@ function createMockEnv(overrides: Partial<Env> = {}) {
   const dishPhotos = new Map<string, { mime_type: string; data_b64: string }>();
   const appMeta = new Map<string, string>();
   const externalRatings = new Map<string, Record<string, unknown>>();
+  const menuCache = new Map<string, Record<string, unknown>>();
 
   function runQuery(sql: string, args: unknown[]) {
     const q = sql.replace(/\s+/g, ' ').trim();
@@ -108,6 +129,12 @@ function createMockEnv(overrides: Partial<Env> = {}) {
       });
       return { results: [] };
     }
+    if (q.startsWith('UPDATE restaurants SET area = ?, address = ?, lat = ?, lng = ? WHERE id = ?')) {
+      const [area, address, lat, lng, id] = args;
+      const row = restaurants.get(id as string);
+      if (row) Object.assign(row, { area, address, lat, lng });
+      return { results: [] };
+    }
     if (q.startsWith('UPDATE restaurants SET updated_at = ? WHERE id = ?')) {
       const row = restaurants.get(args[1] as string);
       if (row) row.updated_at = args[0];
@@ -163,6 +190,14 @@ function createMockEnv(overrides: Partial<Env> = {}) {
     if (q.startsWith('UPDATE dishes SET eaten_at = ? WHERE restaurant_id = ?')) {
       for (const d of dishes.values()) {
         if (d.restaurant_id === args[1]) d.eaten_at = args[0];
+      }
+      return { results: [] };
+    }
+    if (q.startsWith('UPDATE dishes SET restaurant_id = ?')) {
+      const [restaurant_id, name, rating, notes, photo_key, photo_mime, logged_by, updated_at, id] = args;
+      const existing = dishes.get(id as string);
+      if (existing) {
+        Object.assign(existing, { restaurant_id, name, rating, notes, photo_key, photo_mime, logged_by, updated_at });
       }
       return { results: [] };
     }
@@ -259,6 +294,17 @@ function createMockEnv(overrides: Partial<Env> = {}) {
     }
     if (q.startsWith('DELETE FROM restaurant_external_ratings WHERE restaurant_id = ?')) {
       externalRatings.delete(args[0] as string);
+      return { results: [] };
+    }
+    if (q.startsWith('CREATE TABLE IF NOT EXISTS restaurant_menus')) {
+      return { results: [] };
+    }
+    if (q.startsWith('SELECT * FROM restaurant_menus WHERE cache_key = ?')) {
+      return { first: menuCache.get(args[0] as string) ?? null };
+    }
+    if (q.startsWith('INSERT OR REPLACE INTO restaurant_menus')) {
+      const [cache_key, items_json, source, cuisine, menu_url, fetched_at] = args;
+      menuCache.set(cache_key as string, { cache_key, items_json, source, cuisine, menu_url, fetched_at });
       return { results: [] };
     }
     throw new Error(`Unhandled SQL in test mock: ${q}`);
@@ -751,4 +797,251 @@ describe('Dishes, restaurants, and photo D1 lifecycle', () => {
     expect(tf?.googleRating).toBe(4.5);
     expect(tf?.yelpRating).toBe(4.2);
   });
+
+  it('logs a photo without a place into the unplaced bucket and moves it to a restaurant later', async () => {
+    const { env } = createMockEnv();
+    const cookie = await authenticate(env);
+
+    // 1. Log photo with no restaurantId and no restaurantName
+    const form = new FormData();
+    form.set('name', '');
+    form.set('photo', new File([VALID_JPEG], 'mystery.jpg', { type: 'image/jpeg' }));
+    const createRes = await dishesPost(
+      makeCtx(
+        new Request('https://dishbook.pages.dev/api/dishes', {
+          method: 'POST',
+          headers: { Cookie: cookie, Origin: 'https://dishbook.pages.dev' },
+          body: form,
+        }),
+        env,
+      ),
+    );
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as { dish: { id: string; restaurantId: string }; restaurant: { id: string } };
+    expect(created.restaurant.id).toBe(UNPLACED_RESTAURANT_ID);
+    expect(created.dish.restaurantId).toBe(UNPLACED_RESTAURANT_ID);
+
+    // 2. GET /api/restaurants includes the unplaced bucket while dishes wait, without counting it in areas/totalRestaurants
+    const list1 = await restaurantsGet(
+      makeCtx(new Request('https://dishbook.pages.dev/api/restaurants', { headers: { Cookie: cookie } }), env),
+    );
+    const body1 = (await list1.json()) as {
+      restaurants: Array<{ id: string; dishes: Array<{ id: string }> }>;
+      areas: Array<{ area: string }>;
+      totalRestaurants: number;
+    };
+    expect(body1.totalRestaurants).toBe(0);
+    expect(body1.areas).toEqual([]);
+    expect(body1.restaurants.find((r) => r.id === UNPLACED_RESTAURANT_ID)?.dishes).toHaveLength(1);
+
+    // 3. Assign the unplaced photo to a real restaurant via PATCH /api/dishes/:id
+    const moveRes = await dishPatch(
+      makeCtx(
+        new Request(`https://dishbook.pages.dev/api/dishes/${created.dish.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Cookie: cookie, Origin: 'https://dishbook.pages.dev' },
+          body: JSON.stringify({
+            restaurantName: 'Rumba Cubana',
+            restaurantArea: 'Guttenberg',
+            name: 'Ropa Vieja',
+            rating: 5,
+          }),
+        }),
+        env,
+        { id: created.dish.id },
+      ),
+    );
+    expect(moveRes.status).toBe(200);
+    const moved = (await moveRes.json()) as {
+      dish: { id: string; restaurantId: string; name: string; rating: number };
+      restaurant: { id: string; name: string; area: string };
+    };
+    expect(moved.restaurant.name).toBe('Rumba Cubana');
+    expect(moved.dish.restaurantId).toBe(moved.restaurant.id);
+    expect(moved.dish.name).toBe('Ropa Vieja');
+
+    // 4. Empty unplaced bucket disappears from GET /api/restaurants
+    const list2 = await restaurantsGet(
+      makeCtx(new Request('https://dishbook.pages.dev/api/restaurants', { headers: { Cookie: cookie } }), env),
+    );
+    const body2 = (await list2.json()) as {
+      restaurants: Array<{ id: string; name: string; dishes: Array<{ id: string }> }>;
+      totalRestaurants: number;
+    };
+    expect(body2.totalRestaurants).toBe(1);
+    expect(body2.restaurants.find((r) => r.id === UNPLACED_RESTAURANT_ID)).toBeUndefined();
+    expect(body2.restaurants[0]?.name).toBe('Rumba Cubana');
+  });
 });
+
+describe('Keyless ratings, location recovery, place search, and menu lookup', () => {
+  it('parses Yelp and Google ratings from HTML/JSON-LD and enriches generic areas on reconnect', async () => {
+    expect(
+      parseYelpRatingFromHtml(
+        '<script type="application/ld+json">{"@type":"Restaurant","aggregateRating":{"ratingValue":4.4,"reviewCount":512}}</script>',
+      ),
+    ).toEqual({ rating: 4.4, reviewCount: 512 });
+    expect(parseYelpRatingFromHtml('{"rating":4.3,"reviewCount":89}')).toEqual({ rating: 4.3, reviewCount: 89 });
+    expect(parseGoogleRatingFromHtml('<meta content="Raku · 4.7 ★ (1,850)" />')).toEqual({
+      rating: 4.7,
+      reviewCount: 1850,
+    });
+    expect(extractYelpBizUrl('href="https://duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.yelp.com%2Fbiz%2Fraku-new-york"')).toBe(
+      'https://www.yelp.com/biz/raku-new-york',
+    );
+
+    const { env, restaurants } = createMockEnv();
+    const row = {
+      id: 'r-offline-1',
+      name: 'Raku',
+      normalized_name: 'raku',
+      area: 'Unknown',
+      address: null,
+      lat: 40.7272,
+      lng: -73.9866,
+      external_place_id: null,
+      created_at: 1000,
+      updated_at: 1000,
+    };
+    restaurants.set(row.id, row);
+
+    const fakeFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes('google.com/maps')) {
+        return new Response('<meta content="Raku 4.7 stars (1,850 reviews)" />', { status: 200 });
+      }
+      if (url.includes('duckduckgo.com')) {
+        return new Response(
+          '<a href="https://www.yelp.com/biz/raku-new-york">Raku</a> 4.5 star rating 920 reviews',
+          { status: 200 },
+        );
+      }
+      if (url.includes('nominatim.openstreetmap.org/reverse')) {
+        return new Response(
+          JSON.stringify({
+            display_name: '342 E 6th St, East Village, New York',
+            address: { city: 'New York', neighbourhood: 'East Village' },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('', { status: 404 });
+    };
+
+    const result = await enrichRestaurantMetadata(env, row, { fetchImpl: fakeFetch });
+    expect(result.area).toBe('East Village');
+    expect(result.address).toContain('342 E 6th St');
+    expect(result.ratings.googleRating).toBe(4.7);
+    expect(result.ratings.yelpRating).toBe(4.5);
+    expect(result.ratings.yelpUrl).toBe('https://www.yelp.com/biz/raku-new-york');
+  });
+
+  it('biases text place search to nearby food venues and skips administrative places', async () => {
+    const requestedUrls: string[] = [];
+    const fakeFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      if (url.includes('osm_tag=amenity%3Arestaurant')) {
+        return new Response(
+          JSON.stringify({
+            features: [
+              {
+                geometry: { coordinates: [-74.07, 40.94] },
+                properties: { osm_type: 'N', osm_id: 10, name: 'Ramen Azuma', city: 'Paramus', osm_value: 'restaurant' },
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          features: [
+            {
+              geometry: { coordinates: [-74.08, 40.95] },
+              properties: { osm_type: 'R', osm_id: 99, name: 'Ramsey', city: 'Ramsey', osm_value: 'town' },
+            },
+            {
+              geometry: { coordinates: [-74.06, 40.93] },
+              properties: { osm_type: 'N', osm_id: 11, name: 'Ramen Factory', city: 'Ridgewood', osm_value: 'restaurant' },
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    };
+
+    const hits = await searchExternalPlacesByText('ramen', 40.94, -74.07, undefined, fakeFetch);
+    expect(requestedUrls[0]).toContain('osm_tag=amenity%3Arestaurant');
+    expect(requestedUrls[0]).toContain('location_bias_scale=0.5');
+    expect(hits.map((h) => h.name)).toEqual(['Ramen Azuma', 'Ramen Factory']);
+  });
+
+  it('blocks SSRF URLs, extracts menu items from JSON-LD/HTML, and serves cached menus via GET /api/restaurants/menu', async () => {
+    // SSRF guard rejects private, loopback, IP literal, metadata, credential, and non-standard port URLs
+    expect(isSafePublicHttpUrl('http://127.0.0.1/menu')).toBeNull();
+    expect(isSafePublicHttpUrl('http://169.254.169.254/latest/meta-data')).toBeNull();
+    expect(isSafePublicHttpUrl('http://localhost:8788/api')).toBeNull();
+    expect(isSafePublicHttpUrl('https://user:pass@example.com/menu')).toBeNull();
+    expect(isSafePublicHttpUrl('https://example.com:8443/menu')).toBeNull();
+    expect(isSafePublicHttpUrl('https://rakunyc.com/menu')?.hostname).toBe('rakunyc.com');
+
+    expect(
+      extractMenuItemsFromJsonLd(
+        `<script type="application/ld+json">{"@type":"Restaurant","hasMenu":{"hasMenuSection":[{"hasMenuItem":[{"@type":"MenuItem","name":"Niku Udon"},{"@type":"MenuItem","name":"Ebi Tempura"},{"@type":"MenuItem","name":"Kitsune Udon"}]}]}}</script>`,
+      ),
+    ).toEqual(['Niku Udon', 'Ebi Tempura', 'Kitsune Udon']);
+
+    expect(
+      extractMenuItemsFromHtml(
+        '<div class="menu-item-name">Spicy Tuna Roll $11</div><div class="menu-item-name">Home</div><h4 class="dish-title">Salmon Sashimi</h4>',
+      ),
+    ).toEqual(['Spicy Tuna Roll', 'Salmon Sashimi']);
+
+    expect(detectCuisine('Ramen Azuma')).toBe('ramen');
+
+    const { env } = createMockEnv();
+    const fakeFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes('overpass-api.de')) {
+        return new Response(
+          JSON.stringify({
+            elements: [{ tags: { name: 'Raku', website: 'https://rakunyc.com', cuisine: 'japanese' } }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url === 'https://rakunyc.com/') {
+        return new Response(
+          `<script type="application/ld+json">{"@type":"Menu","hasMenuItem":[{"@type":"MenuItem","name":"Niku Udon"},{"@type":"MenuItem","name":"Sansai Udon"},{"@type":"MenuItem","name":"Karaage"}]}</script>`,
+          { status: 200, headers: { 'Content-Type': 'text/html' } },
+        );
+      }
+      return new Response('', { status: 404 });
+    };
+
+    const menuRes = await lookupRestaurantMenu(
+      env,
+      { restaurantId: 'r-raku', name: 'Raku', area: 'East Village', lat: 40.7272, lng: -73.9866 },
+      fakeFetch,
+    );
+    expect(menuRes.source).toBe('menu');
+    expect(menuRes.items).toEqual(['Niku Udon', 'Sansai Udon', 'Karaage']);
+
+    // Authenticated endpoint serves the cached menu without hitting the network again
+    const cookie = await authenticate(env);
+    const endpointRes = await restaurantMenuGet(
+      makeCtx(
+        new Request('https://dishbook.pages.dev/api/restaurants/menu?restaurantId=r-raku&name=Raku', {
+          headers: { Cookie: cookie },
+        }),
+        env,
+      ),
+    );
+    expect(endpointRes.status).toBe(200);
+    const body = (await endpointRes.json()) as { items: string[]; source: string };
+    expect(body.source).toBe('menu');
+    expect(body.items).toContain('Niku Udon');
+  });
+});
+

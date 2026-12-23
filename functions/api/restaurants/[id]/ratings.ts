@@ -44,6 +44,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
 
   return jsonResponse({
     id: result.id,
+    area: result.area,
     lat: result.lat,
     lng: result.lng,
     address: result.address,

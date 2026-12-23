@@ -8,16 +8,45 @@ import {
   prepareSaveDishPhotoStatement,
   runWithPhotoTableFallback,
 } from '../_lib/photoStore.ts';
-import { mapDishRow, type DishRow } from '../_lib/records.ts';
+import { readExternalRating } from '../_lib/externalRatings.ts';
+import {
+  findOrCreateRestaurant,
+  mapDishRow,
+  mapRestaurantRow,
+  type DishRow,
+  type RestaurantRow,
+} from '../_lib/records.ts';
 import { detectVerifiedImageMime, extensionForImageMime, MAX_PHOTO_BYTES } from '../_lib/uploadValidation.ts';
 
 const patchDishSchema = z.object({
+  restaurantId: z.string().trim().min(1).max(100).optional(),
+  restaurantName: z.string().trim().min(1).max(120).optional(),
+  restaurantArea: z.string().trim().min(1).max(80).optional(),
+  restaurantAddress: z.string().trim().max(240).optional().nullable(),
+  lat: z.number().min(-90).max(90).optional().nullable(),
+  lng: z.number().min(-180).max(180).optional().nullable(),
+  externalPlaceId: z.string().trim().max(200).optional().nullable(),
   name: z.string().trim().max(120).optional(),
   rating: z.number().int().min(1).max(5).nullable().optional(),
   notes: z.string().trim().max(500).nullable().optional(),
   loggedBy: z.string().trim().max(240).nullable().optional(),
   removePhoto: z.boolean().optional(),
 });
+
+type MultipartEntry = string | File | null;
+
+function parseOptionalFormString(raw: MultipartEntry): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function parseOptionalFormNumber(raw: MultipartEntry): number | null | undefined {
+  if (raw === null) return undefined;
+  if (typeof raw !== 'string' || raw.trim() === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
 
 function getParamId(params: Record<string, string | string[] | undefined>): string | null {
   const raw = params.id;
@@ -68,6 +97,17 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
 
     const ratingRaw = form.get('rating');
     rawFields = {
+      restaurantId: parseOptionalFormString(form.get('restaurantId')),
+      restaurantName: parseOptionalFormString(form.get('restaurantName')),
+      restaurantArea: parseOptionalFormString(form.get('restaurantArea')),
+      restaurantAddress: form.has('restaurantAddress')
+        ? parseOptionalFormString(form.get('restaurantAddress')) ?? null
+        : undefined,
+      lat: parseOptionalFormNumber(form.get('lat')),
+      lng: parseOptionalFormNumber(form.get('lng')),
+      externalPlaceId: form.has('externalPlaceId')
+        ? parseOptionalFormString(form.get('externalPlaceId')) ?? null
+        : undefined,
       name: typeof form.get('name') === 'string' ? (form.get('name') as string).trim() : undefined,
       rating:
         ratingRaw === null
@@ -95,6 +135,33 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
   }
 
   const now = Date.now();
+  let nextRestaurantId = existing.restaurant_id;
+  let movedRestaurant: RestaurantRow | null = null;
+
+  if (parsed.data.restaurantId && parsed.data.restaurantId !== existing.restaurant_id) {
+    const found = await env.DB.prepare('SELECT * FROM restaurants WHERE id = ?')
+      .bind(parsed.data.restaurantId)
+      .first<RestaurantRow>();
+    if (!found) return errorResponse('Restaurant not found', 404);
+    nextRestaurantId = found.id;
+    movedRestaurant = found;
+  } else if (!parsed.data.restaurantId && parsed.data.restaurantName) {
+    const found = await findOrCreateRestaurant(
+      env,
+      {
+        name: parsed.data.restaurantName,
+        area: parsed.data.restaurantArea || 'Other',
+        address: parsed.data.restaurantAddress,
+        lat: parsed.data.lat,
+        lng: parsed.data.lng,
+        externalPlaceId: parsed.data.externalPlaceId,
+      },
+      now,
+    );
+    nextRestaurantId = found.restaurant.id;
+    movedRestaurant = found.restaurant;
+  }
+
   let photoKey = existing.photo_key;
   let photoMime = existing.photo_mime;
 
@@ -118,15 +185,22 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
   const nextNotes = parsed.data.notes !== undefined ? parsed.data.notes || null : existing.notes;
   const nextLoggedBy = parsed.data.loggedBy !== undefined ? parsed.data.loggedBy || null : existing.logged_by;
 
-  const updateDishStmt = env.DB.prepare(
-    `UPDATE dishes
-     SET name = ?, rating = ?, notes = ?, photo_key = ?, photo_mime = ?, logged_by = ?, updated_at = ?
-     WHERE id = ?`,
-  ).bind(nextName, nextRating, nextNotes, photoKey, photoMime, nextLoggedBy, now, id);
+  const updateDishStmt =
+    nextRestaurantId !== existing.restaurant_id
+      ? env.DB.prepare(
+          `UPDATE dishes
+           SET restaurant_id = ?, name = ?, rating = ?, notes = ?, photo_key = ?, photo_mime = ?, logged_by = ?, updated_at = ?
+           WHERE id = ?`,
+        ).bind(nextRestaurantId, nextName, nextRating, nextNotes, photoKey, photoMime, nextLoggedBy, now, id)
+      : env.DB.prepare(
+          `UPDATE dishes
+           SET name = ?, rating = ?, notes = ?, photo_key = ?, photo_mime = ?, logged_by = ?, updated_at = ?
+           WHERE id = ?`,
+        ).bind(nextName, nextRating, nextNotes, photoKey, photoMime, nextLoggedBy, now, id);
 
   const updateRestaurantStmt = env.DB.prepare('UPDATE restaurants SET updated_at = ? WHERE id = ?').bind(
     now,
-    existing.restaurant_id,
+    nextRestaurantId,
   );
 
   const batchStmts = photoStmt
@@ -140,6 +214,7 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
 
   const updated: DishRow = {
     ...existing,
+    restaurant_id: nextRestaurantId,
     name: nextName,
     rating: nextRating,
     notes: nextNotes,
@@ -148,6 +223,14 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     logged_by: nextLoggedBy,
     updated_at: now,
   };
+
+  if (movedRestaurant) {
+    const extRating = await readExternalRating(env, movedRestaurant.id);
+    return jsonResponse({
+      dish: mapDishRow(updated),
+      restaurant: mapRestaurantRow({ ...movedRestaurant, updated_at: now }, extRating),
+    });
+  }
 
   return jsonResponse({ dish: mapDishRow(updated) });
 };

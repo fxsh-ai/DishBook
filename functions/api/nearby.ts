@@ -7,7 +7,7 @@ import {
   searchExternalPlacesByText,
 } from './_lib/geo.ts';
 import { errorResponse, jsonResponse } from './_lib/http.ts';
-import { mapRestaurantRow, type RestaurantRow } from './_lib/records.ts';
+import { mapRestaurantRow, UNPLACED_RESTAURANT_ID, type RestaurantRow } from './_lib/records.ts';
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const authErr = await requireFamilySession(request, env);
@@ -34,12 +34,13 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
 
   // Text autocomplete mode (with optional GPS proximity bias)
   if (q.length >= 2) {
-    const externalNearby = await searchExternalPlacesByText(q, lat, lng);
+    const externalNearby = await searchExternalPlacesByText(q, lat, lng, env);
+    const hasGoogle = Boolean(env.GOOGLE_PLACES_API_KEY?.trim());
     return jsonResponse({
       currentArea: externalNearby[0]?.area ?? null,
       loggedNearby: [],
       externalNearby,
-      source: externalNearby.length > 0 ? 'osm' : 'local-only',
+      source: externalNearby.length > 0 ? (hasGoogle && externalNearby[0]?.externalPlaceId.startsWith('google:') ? 'google' : 'osm') : 'local-only',
     });
   }
 
@@ -50,6 +51,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   ]);
 
   const loggedNearby = (loggedRows.results ?? [])
+    .filter((r) => r.id !== UNPLACED_RESTAURANT_ID && r.external_place_id !== UNPLACED_RESTAURANT_ID)
     .map((r) => ({
       ...mapRestaurantRow(r),
       distanceMeters: haversineMeters(lat!, lng!, r.lat!, r.lng!),

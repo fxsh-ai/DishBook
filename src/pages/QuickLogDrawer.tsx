@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { Drawer as BaseDrawer } from '@base-ui/react/drawer';
 import { Button } from '../components/common/Button';
@@ -6,23 +6,23 @@ import { CloseButton } from '../components/common/CloseButton';
 import { Container } from '../components/common/Container';
 import { ListGroup, ListRow } from '../components/common/ListGroup';
 import { Presence } from '../components/common/Presence';
-import { SearchInput } from '../components/common/SearchInput';
 import { TextField } from '../components/common/TextField';
 import { Banner } from '../components/display/Banner';
-import { Skeleton } from '../components/display/Skeleton';
 import { Drawer } from '../components/overlays/Drawer';
 import { useToast } from '../components/overlays/Toast';
-import { ApiError, createDish, fetchNearby } from '../domain/api';
+import { ApiError, createDish } from '../domain/api';
 import { compressDishPhoto } from '../domain/photoTools';
 import { averageEaterRatings, formatEaters, type EaterRatings } from '../domain/family';
-import { pickObviousPlace, rankPlaceSuggestions, type SelectedRestaurantTarget } from '../domain/placeSuggestions';
+import type { SelectedRestaurantTarget } from '../domain/placeSuggestions';
 import {
-  formatDistanceMeters,
-  type ExternalNearbyPlace,
-  type NearbyResponse,
+  isUnplacedRestaurant,
+  UNPLACED_RESTAURANT_ID,
+  UNPLACED_RESTAURANT_NAME,
   type RestaurantWithDishes,
 } from '../domain/types';
-import { Camera, ForkKnife, Images, MapPin, Plus, Trash } from '../icons';
+import { Camera, Images, MapPin, Trash } from '../icons';
+import { DishNameAutocomplete } from './DishNameAutocomplete';
+import { PlacePickerSection } from './PlacePickerSection';
 import { RatingPicker } from './RatingPicker';
 import { formatSavedDishDescription, type BackgroundCreateDishJob } from './useBackgroundSaves';
 import { useSheetSwipeDismiss } from './useSheetSwipeDismiss';
@@ -33,6 +33,8 @@ export interface QuickLogDrawerProps {
   onOpenChange: (open: boolean) => void;
   restaurants: RestaurantWithDishes[];
   lockedRestaurant?: RestaurantWithDishes | null;
+  userCoords?: { lat: number; lng: number } | null;
+  isOnline?: boolean;
   onDishSaved: () => void;
   /** Opens a place's page; the save toast's View action uses it. */
   onViewPlace: (restaurantId: string) => void;
@@ -62,6 +64,8 @@ export function QuickLogDrawer({
   onOpenChange,
   restaurants,
   lockedRestaurant = null,
+  userCoords: initialUserCoords = null,
+  isOnline = true,
   onDishSaved,
   onViewPlace,
   onEnqueueSave,
@@ -70,8 +74,6 @@ export function QuickLogDrawer({
   const formRef = useRef<HTMLDivElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const libraryInputRef = useRef<HTMLInputElement | null>(null);
-  // Auto-pick runs once per opening, so tapping Change never snaps back to the guessed place.
-  const autoPickArmed = useRef(false);
   // Tracks in-flight compression so tapping Save right after snapping a photo never drops it.
   const photoCompressionRef = useRef<Promise<Blob | null> | null>(null);
   // Prevents double-saving when Save & close explicitly closes the drawer.
@@ -82,13 +84,9 @@ export function QuickLogDrawer({
   const [selected, setSelected] = useState<SelectedRestaurantTarget | null>(null);
   const [picking, setPicking] = useState(false);
   const [query, setQuery] = useState('');
-  const [userCoords, setUserCoords] = useState<{
-    lat: number;
-    lng: number;
-  } | null>(null);
-  const [nearby, setNearby] = useState<NearbyResponse | null>(null);
-  const [textMatches, setTextMatches] = useState<ExternalNearbyPlace[]>([]);
-  const [locating, setLocating] = useState(false);
+  const [resolvedCoords, setResolvedCoords] = useState<{ lat: number; lng: number } | null>(initialUserCoords);
+  const [photoGps, setPhotoGps] = useState<{ lat: number; lng: number } | null>(null);
+  const [detectedArea, setDetectedArea] = useState<string | null>(null);
 
   const [photoBlob, setPhotoBlob] = useState<Blob | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -99,7 +97,7 @@ export function QuickLogDrawer({
   const [eaters, setEaters] = useState<string[]>([]);
   const [eaterRatings, setEaterRatings] = useState<EaterRatings>({});
   const [error, setError] = useState<string | null>(null);
-  // Set when Save was tapped with something missing, so the hint turns into a warning.
+  // Set when Save was tapped with nothing entered, so the hint turns into a warning.
   const [nudged, setNudged] = useState(false);
   const [loggedHere, setLoggedHere] = useState(0);
 
@@ -109,126 +107,54 @@ export function QuickLogDrawer({
     };
   }, [previewUrl]);
 
-  function requestLocation() {
-    if (!navigator.geolocation) return;
-    setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => locate({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-      () => setLocating(false),
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 60_000 },
-    );
-  }
-
-  function locate(coords: { lat: number; lng: number }) {
-    setUserCoords(coords);
-    setLocating(true);
-    void fetchNearby(coords)
-      .then(setNearby)
-      .catch(() => {})
-      .finally(() => setLocating(false));
-  }
-
-  // On open: a locked place (from a detail page) wins; otherwise find where the phone is and
-  // offer the places around it, logged or not.
+  // On open: a locked place (from a detail page) wins; otherwise open the place picker.
   useEffect(() => {
     if (!open) return;
     skipAutoSaveRef.current = false;
-    // Each opening starts clean: no half-typed dish, and no places found at the last stop.
     resetDishFields();
     setEaters([]);
     setLoggedHere(0);
     setQuery('');
-    setUserCoords(null);
-    setNearby(null);
-    setTextMatches([]);
+    setPhotoGps(null);
+    setDetectedArea(null);
+    setResolvedCoords(initialUserCoords);
 
-    if (lockedRestaurant) {
+    if (lockedRestaurant && !isUnplacedRestaurant(lockedRestaurant)) {
       setSelected(targetOf(lockedRestaurant));
       setPicking(false);
       return;
     }
     setSelected(null);
     setPicking(true);
-    autoPickArmed.current = true;
-    requestLocation();
     // Only a new opening (or a new locked place) restarts this.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, lockedRestaurant]);
 
-  // Type-ahead place search, biased to where the phone is.
-  useEffect(() => {
-    if (!open || !picking) return;
-    const q = query.trim();
-    if (q.length < 2) {
-      setTextMatches([]);
-      return;
-    }
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      void fetchNearby({ q, lat: userCoords?.lat, lng: userCoords?.lng })
-        .then((res) => {
-          if (!cancelled) setTextMatches(res.externalNearby);
-        })
-        .catch(() => {});
-    }, 260);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [open, picking, query, userCoords]);
-
-  const suggestions = useMemo(
-    () =>
-      rankPlaceSuggestions({
-        query,
-        user: userCoords,
-        nearby,
-        textMatches,
-        restaurants,
-      }),
-    [query, userCoords, nearby, textMatches, restaurants],
+  const realRestaurants = useMemo(
+    () => restaurants.filter((r) => !isUnplacedRestaurant(r)),
+    [restaurants],
   );
-
-  // Standing in a place: select it without asking. Change is one tap away if the guess is wrong.
-  useEffect(() => {
-    // Wait for the places around the user; the recent-places fallback is not a location guess.
-    if (!autoPickArmed.current || !picking || query.trim() || nearby === null) return;
-    const obvious = pickObviousPlace(suggestions);
-    if (!obvious) return;
-    autoPickArmed.current = false;
-    selectTarget(obvious.target);
-  }, [suggestions, picking, query, nearby]);
-
   const typedName = query.trim();
-  const newPlaceArea = nearby?.currentArea ?? restaurants[0]?.area ?? 'Unknown';
-  const showNewPlaceRow =
-    typedName.length > 0 && !suggestions.some((s) => s.target.name.trim().toLowerCase() === typedName.toLowerCase());
+  const newPlaceArea = detectedArea ?? realRestaurants[0]?.area ?? 'Unknown';
 
-  function selectTarget(target: SelectedRestaurantTarget) {
+  const selectTarget = useCallback((target: SelectedRestaurantTarget) => {
     setSelected(target);
     setPicking(false);
     setQuery('');
     setError(null);
     setLoggedHere(0);
-  }
+  }, []);
 
   function startPicking() {
-    autoPickArmed.current = false;
-    // Drop the old place, so saving from the picker never lands on it.
     setSelected(null);
     setPicking(true);
-    if (!userCoords && !locating) requestLocation();
-  }
-
-  function editQuery(value: string) {
-    autoPickArmed.current = false;
-    setQuery(value);
   }
 
   function resetDishFields() {
     photoCompressionRef.current = null;
     setPhotoBlob(null);
     setPreviewUrl(null);
+    setPhotoGps(null);
     setDishName('');
     setRating(null);
     setEaterRatings({});
@@ -276,7 +202,10 @@ export function QuickLogDrawer({
         setPhotoBlob(blob);
       }
       // A photo taken at the table knows where the table is; use it when no place is chosen yet.
-      if (gps && !selected) locate(gps);
+      if (gps) {
+        setPhotoGps(gps);
+        setResolvedCoords(gps);
+      }
       return blob;
     });
     photoCompressionRef.current = compression;
@@ -286,27 +215,44 @@ export function QuickLogDrawer({
     photoCompressionRef.current = null;
     setPhotoBlob(null);
     setPreviewUrl(null);
+    setPhotoGps(null);
     if (cameraInputRef.current) cameraInputRef.current.value = '';
     if (libraryInputRef.current) libraryInputRef.current.value = '';
   }
 
+  const hasPhoto = Boolean(photoBlob || previewUrl || photoCompressionRef.current);
+  const hasDishContent = Boolean(
+    hasPhoto || dishName.trim() || rating !== null || Object.keys(eaterRatings).length > 0 || notes.trim(),
+  );
+
   function handleSave(mode: SaveMode, autoSaved = false) {
-    const target = selected ?? (typedName ? { name: typedName, area: newPlaceArea } : null);
-    if (!target) {
+    const target =
+      selected ??
+      (typedName
+        ? {
+            name: typedName,
+            area: newPlaceArea,
+            lat: resolvedCoords?.lat ?? null,
+            lng: resolvedCoords?.lng ?? null,
+          }
+        : null);
+
+    if (!target && !hasDishContent) {
       setNudged(true);
       setPicking(true);
       return;
     }
 
-    const createsPlace = !target.id;
+    const isUnplaced = target === null;
+    const createsPlace = !isUnplaced && !target.id;
     const trimmedName = dishName.trim();
-    const hasPhoto = Boolean(photoBlob || previewUrl || photoCompressionRef.current);
     const photoPromise = photoBlob ? Promise.resolve(photoBlob) : photoCompressionRef.current;
     const effectiveRating = rating ?? averageEaterRatings(eaters, eaterRatings);
+    const geoHint = photoGps ?? resolvedCoords ?? initialUserCoords ?? null;
 
     const job: BackgroundCreateDishJob = {
       payload: {
-        restaurantId: target.id,
+        restaurantId: isUnplaced ? UNPLACED_RESTAURANT_ID : target.id,
         restaurantName: createsPlace ? target.name : undefined,
         restaurantArea: createsPlace ? target.area : undefined,
         restaurantAddress: createsPlace ? target.address : undefined,
@@ -320,9 +266,10 @@ export function QuickLogDrawer({
       },
       photoPromise,
       hasPhoto,
-      placeName: target.name,
+      placeName: isUnplaced ? UNPLACED_RESTAURANT_NAME : target.name,
       previewUrl,
       autoSaved,
+      geoHint: isUnplaced ? geoHint : null,
     };
 
     if (onEnqueueSave) {
@@ -335,13 +282,15 @@ export function QuickLogDrawer({
           onDishSaved();
           toast.add({
             type: 'success',
-            title: autoSaved ? 'Auto-saved' : 'Saved',
-            description: formatSavedDishDescription(
-              job.payload.name,
-              job.payload.rating,
-              job.hasPhoto || photo !== null,
-              result.restaurant.name,
-            ),
+            title: autoSaved ? 'Auto-saved' : isUnplaced ? 'Saved to Needs a place' : 'Saved',
+            description: isUnplaced
+              ? 'Assign a location whenever you are ready.'
+              : formatSavedDishDescription(
+                  job.payload.name,
+                  job.payload.rating,
+                  job.hasPhoto || photo !== null,
+                  result.restaurant.name,
+                ),
             actionProps: {
               children: 'View',
               onClick: () => {
@@ -361,9 +310,11 @@ export function QuickLogDrawer({
       })();
     }
 
-    setSelected(target);
-    setPicking(false);
-    setQuery('');
+    if (target) {
+      setSelected(target);
+      setPicking(false);
+      setQuery('');
+    }
     resetDishFields();
     if (mode === SaveMode.next) {
       setLoggedHere((n) => n + 1);
@@ -378,17 +329,7 @@ export function QuickLogDrawer({
       onOpenChange(false);
       return;
     }
-    const target = selected ?? (typedName ? { name: typedName, area: newPlaceArea } : null);
-    const hasDraftContent = Boolean(
-      photoBlob ||
-        previewUrl ||
-        photoCompressionRef.current ||
-        dishName.trim() ||
-        rating !== null ||
-        Object.keys(eaterRatings).length > 0 ||
-        notes.trim(),
-    );
-    if (target && hasDraftContent) {
+    if (hasDishContent) {
       handleSave(SaveMode.close, true);
       return;
     }
@@ -397,8 +338,19 @@ export function QuickLogDrawer({
 
   closeRequestRef.current = handleDismiss;
 
-  const missing = !selected && !typedName ? 'Pick a restaurant to save' : null;
-  const hint = missing ?? `Saving to ${selected?.name ?? typedName}`;
+  const matchedRestaurant = useMemo(() => {
+    if (!selected?.id) return null;
+    return realRestaurants.find((r) => r.id === selected.id) ?? null;
+  }, [realRestaurants, selected?.id]);
+
+  const menuTarget = selected ?? (typedName ? { name: typedName, area: newPlaceArea } : null);
+  const canSave = Boolean(selected || typedName || hasDishContent);
+  const missing = !canSave ? 'Pick a restaurant or add a photo to save' : null;
+  const hint =
+    missing ??
+    (selected || typedName
+      ? `Saving to ${selected?.name ?? typedName}`
+      : 'Saving to Needs a place (add a location later)');
 
   const placeMeta = selected
     ? [selected.area, loggedHere > 0 ? `${loggedHere} logged now` : null].filter(Boolean).join(' · ')
@@ -436,7 +388,7 @@ export function QuickLogDrawer({
                       meta={placeMeta}
                       icon={<MapPin size={18} weight="fill" />}
                       end={
-                        lockedRestaurant ? undefined : (
+                        lockedRestaurant && !isUnplacedRestaurant(lockedRestaurant) ? undefined : (
                           <Button variant="ghost" size="sm" onClick={startPicking}>
                             Change
                           </Button>
@@ -446,41 +398,19 @@ export function QuickLogDrawer({
                   </ListGroup>
                 </div>
               ) : (
-                <div className="dl-picker">
-                  <SearchInput value={query} onChange={editQuery} label="Restaurant name" />
-                  {locating && suggestions.length === 0 ? (
-                    <Skeleton shape="text" lines={3} />
-                  ) : (
-                    (suggestions.length > 0 || showNewPlaceRow) && (
-                      <ListGroup className="dl-suggestions">
-                        {suggestions.map((s) => (
-                          <ListRow
-                            key={s.key}
-                            title={s.target.name}
-                            meta={s.target.area}
-                            value={s.distanceMeters === null ? undefined : formatDistanceMeters(s.distanceMeters)}
-                            icon={s.logged ? <ForkKnife size={18} /> : <MapPin size={18} />}
-                            iconTone={s.logged ? 'accent' : 'neutral'}
-                            onClick={() => selectTarget(s.target)}
-                          />
-                        ))}
-                        {showNewPlaceRow && (
-                          <ListRow
-                            title={`Add "${typedName}"`}
-                            meta={`New place in ${newPlaceArea}`}
-                            icon={<Plus size={18} weight="bold" />}
-                            onClick={() =>
-                              selectTarget({
-                                name: typedName,
-                                area: newPlaceArea,
-                              })
-                            }
-                          />
-                        )}
-                      </ListGroup>
-                    )
-                  )}
-                </div>
+                <PlacePickerSection
+                  active={open && picking}
+                  query={query}
+                  onQueryChange={setQuery}
+                  restaurants={realRestaurants}
+                  initialCoords={initialUserCoords}
+                  photoGps={photoGps}
+                  autoPick={!lockedRestaurant}
+                  isOnline={isOnline}
+                  onSelect={selectTarget}
+                  onCoordsResolved={setResolvedCoords}
+                  onAreaResolved={setDetectedArea}
+                />
               )}
 
               <input
@@ -542,11 +472,12 @@ export function QuickLogDrawer({
 
                 <RatingPicker value={rating} onChange={setRating} />
 
-                <TextField
-                  placeholder="Dish name (optional)"
-                  aria-label="Dish name"
+                <DishNameAutocomplete
                   value={dishName}
-                  onChange={(e) => setDishName(e.target.value)}
+                  onChange={setDishName}
+                  target={menuTarget}
+                  restaurant={matchedRestaurant}
+                  isOnline={isOnline}
                 />
 
                 <WhoAtePicker
@@ -595,3 +526,4 @@ export function QuickLogDrawer({
     </Drawer.Root>
   );
 }
+

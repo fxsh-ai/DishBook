@@ -1,21 +1,33 @@
 import { useState } from 'react';
 import { BackButton } from '../components/common/BackButton';
+import { Button } from '../components/common/Button';
 import { IconButton } from '../components/common/IconButton';
 import { PressableCard } from '../components/common/PressableCard';
 import { SectionHeader } from '../components/common/SectionHeader';
 import { Badge } from '../components/display/Badge';
 import { EmptyState } from '../components/display/EmptyState';
+import { Collapsible, CollapsibleRoot } from '../components/navigation/Collapsible';
 import type { EnrichedRestaurantPatch } from '../domain/api';
-import { formatShortDate, getRatingDefinition, type Dish, type RestaurantWithDishes } from '../domain/types';
+import type { SelectedRestaurantTarget } from '../domain/placeSuggestions';
+import {
+  formatShortDate,
+  getRatingDefinition,
+  isUnplacedRestaurant,
+  type Dish,
+  type RestaurantWithDishes,
+} from '../domain/types';
 import { parseEaterEntries } from '../domain/family';
 import { ForkKnife, MapPin, PencilSimple } from '../icons';
 import { EditDishDrawer } from './EditDishDrawer';
 import { EditRestaurantDrawer } from './EditRestaurantDrawer';
 import { ExternalRatingsRow } from './ExternalRatingsRow';
+import { PlacePickerSection } from './PlacePickerSection';
 import type { BackgroundUpdateDishJob, BackgroundUpdateRestaurantJob } from './useBackgroundSaves';
 
 export interface RestaurantDetailViewProps {
   restaurant: RestaurantWithDishes;
+  restaurants?: RestaurantWithDishes[];
+  userCoords?: { lat: number; lng: number } | null;
   onBack: () => void;
   onDataChanged: () => void;
   onRestaurantDeleted: () => void;
@@ -29,6 +41,8 @@ export interface RestaurantDetailViewProps {
 
 export function RestaurantDetailView({
   restaurant,
+  restaurants = [],
+  userCoords = null,
   onBack,
   onDataChanged,
   onRestaurantDeleted,
@@ -41,10 +55,37 @@ export function RestaurantDetailView({
 }: RestaurantDetailViewProps) {
   const [editingDish, setEditingDish] = useState<Dish | null>(null);
   const [editPlaceOpen, setEditPlaceOpen] = useState(false);
+  const [assignAllOpen, setAssignAllOpen] = useState(false);
+  const [assignAllQuery, setAssignAllQuery] = useState('');
 
+  const unplaced = isUnplacedRestaurant(restaurant);
   const winners = restaurant.dishes.filter((d) => d.rating !== null && d.rating >= 4);
   const others = restaurant.dishes.filter((d) => d.rating !== null && d.rating <= 3);
   const unrated = restaurant.dishes.filter((d) => d.rating === null);
+
+  function handleAssignAll(target: SelectedRestaurantTarget) {
+    if (!onEnqueueDishUpdate) return;
+    for (const dish of restaurant.dishes) {
+      onEnqueueDishUpdate({
+        dishId: dish.id,
+        restaurantId: dish.restaurantId,
+        payload: target.id
+          ? { restaurantId: target.id }
+          : {
+              restaurantName: target.name,
+              restaurantArea: target.area,
+              restaurantAddress: target.address,
+              lat: target.lat,
+              lng: target.lng,
+              externalPlaceId: target.externalPlaceId,
+            },
+        photoPromise: null,
+      });
+    }
+    setAssignAllOpen(false);
+    setAssignAllQuery('');
+    onBack();
+  }
 
   function renderDishRow(dish: Dish) {
     const def = dish.rating !== null ? getRatingDefinition(dish.rating) : null;
@@ -61,11 +102,15 @@ export function RestaurantDetailView({
         <div className="dl-detail-dish-info">
           <div className="dl-detail-dish-head">
             <span className="dl-dish-name">{dish.name || 'Photo'}</span>
-            {def && (
+            {def ? (
               <Badge tone={def.tone} variant="soft">
                 {dish.rating}/5
               </Badge>
-            )}
+            ) : unplaced ? (
+              <Badge tone="accent" variant="soft">
+                Set place
+              </Badge>
+            ) : null}
           </div>
           {dish.notes && <p className="dl-detail-dish-notes">{dish.notes}</p>}
           <div className="dl-detail-dish-meta">
@@ -92,37 +137,82 @@ export function RestaurantDetailView({
           <div className="dl-restaurant-info">
             <h1 className="dl-brand-title">{restaurant.name}</h1>
             <div className="dl-restaurant-meta">
-              <Badge tone="neutral" icon={<MapPin size={12} />}>
-                {restaurant.area}
+              <Badge tone={unplaced ? 'accent' : 'neutral'} icon={<MapPin size={12} />}>
+                {unplaced ? `${restaurant.dishes.length} waiting` : restaurant.area}
               </Badge>
-              {restaurant.avgRating !== null && <span>Avg {restaurant.avgRating}</span>}
+              {!unplaced && restaurant.avgRating !== null && <span>Avg {restaurant.avgRating}</span>}
             </div>
           </div>
         </div>
 
-        <IconButton
-          icon={<PencilSimple size={20} />}
-          label="Edit restaurant"
-          variant="tinted"
-          onClick={() => setEditPlaceOpen(true)}
-        />
+        {!unplaced && (
+          <IconButton
+            icon={<PencilSimple size={20} />}
+            label="Edit restaurant"
+            variant="tinted"
+            onClick={() => setEditPlaceOpen(true)}
+          />
+        )}
       </div>
 
-      {restaurant.address && <span className="dl-dish-sub">{restaurant.address}</span>}
+      {unplaced && (
+        <div className="dl-unplaced-controls">
+          <p className="dl-dish-sub">Tap a photo to add it to a restaurant.</p>
+          {restaurant.dishes.length > 1 && onEnqueueDishUpdate && (
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<MapPin size={16} />}
+                onClick={() => setAssignAllOpen((v) => !v)}
+              >
+                {assignAllOpen ? 'Cancel' : `Move all ${restaurant.dishes.length} to one place`}
+              </Button>
+              <CollapsibleRoot open={assignAllOpen}>
+                <Collapsible>
+                  <div className="dl-unplaced-bulk-picker">
+                    <PlacePickerSection
+                      active={assignAllOpen}
+                      query={assignAllQuery}
+                      onQueryChange={setAssignAllQuery}
+                      restaurants={restaurants}
+                      initialCoords={userCoords}
+                      autoPick={false}
+                      isOnline={isOnline}
+                      searchLabel="Move all to restaurant"
+                      onSelect={handleAssignAll}
+                    />
+                  </div>
+                </Collapsible>
+              </CollapsibleRoot>
+            </>
+          )}
+        </div>
+      )}
 
-      <ExternalRatingsRow
-        restaurant={restaurant}
-        mode="detail"
-        isOnline={isOnline}
-        onEnriched={onPlaceEnriched}
-      />
+      {!unplaced && restaurant.address && <span className="dl-dish-sub">{restaurant.address}</span>}
+
+      {!unplaced && (
+        <ExternalRatingsRow
+          restaurant={restaurant}
+          mode="detail"
+          isOnline={isOnline}
+          onEnriched={onPlaceEnriched}
+        />
+      )}
 
       {restaurant.dishes.length === 0 ? (
         <EmptyState
           icon={<ForkKnife size={28} />}
-          title="No dishes logged yet"
-          body="Snap a photo and tap 1 to 5 the next time you eat here."
+          title={unplaced ? 'All photos placed' : 'No dishes logged yet'}
+          body={
+            unplaced
+              ? 'Every photo now has a restaurant.'
+              : 'Snap a photo and tap 1 to 5 the next time you eat here.'
+          }
         />
+      ) : unplaced ? (
+        <div className="dl-detail-dish-list">{restaurant.dishes.map(renderDishRow)}</div>
       ) : (
         <>
           {winners.length > 0 && (
@@ -151,6 +241,10 @@ export function RestaurantDetailView({
       <EditDishDrawer
         dish={editingDish}
         restaurantName={restaurant.name}
+        restaurant={restaurant}
+        restaurants={restaurants}
+        userCoords={userCoords}
+        isOnline={isOnline}
         open={editingDish !== null}
         onOpenChange={(next) => {
           if (!next) setEditingDish(null);
@@ -160,16 +254,19 @@ export function RestaurantDetailView({
         onEnqueueDelete={onEnqueueDishDelete}
       />
 
-      <EditRestaurantDrawer
-        restaurant={restaurant}
-        dishCount={restaurant.dishes.length}
-        open={editPlaceOpen}
-        onOpenChange={setEditPlaceOpen}
-        onUpdated={onDataChanged}
-        onDeleted={onRestaurantDeleted}
-        onEnqueueUpdate={onEnqueueRestaurantUpdate}
-        onEnqueueDelete={onEnqueueRestaurantDelete}
-      />
+      {!unplaced && (
+        <EditRestaurantDrawer
+          restaurant={restaurant}
+          dishCount={restaurant.dishes.length}
+          open={editPlaceOpen}
+          onOpenChange={setEditPlaceOpen}
+          onUpdated={onDataChanged}
+          onDeleted={onRestaurantDeleted}
+          onEnqueueUpdate={onEnqueueRestaurantUpdate}
+          onEnqueueDelete={onEnqueueRestaurantDelete}
+        />
+      )}
     </div>
   );
 }
+

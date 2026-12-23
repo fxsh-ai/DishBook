@@ -4,11 +4,13 @@ import { MotionProvider, useReducedMotionSetting } from '../animations/motion';
 import { Button } from '../components/common/Button';
 import { IconButton } from '../components/common/IconButton';
 import { Presence } from '../components/common/Presence';
+import { PressableCard } from '../components/common/PressableCard';
 import { SearchInput } from '../components/common/SearchInput';
 import { SectionHeader } from '../components/common/SectionHeader';
 import { SegmentedToggle } from '../components/common/SegmentedToggle';
 import { FilterChipGroup } from '../components/forms/FilterChipGroup';
 import { NumberField } from '../components/forms/NumberField';
+import { Badge } from '../components/display/Badge';
 import { Banner } from '../components/display/Banner';
 import { EmptyState } from '../components/display/EmptyState';
 import { InstallPrompt } from '../components/display/InstallPrompt';
@@ -44,9 +46,23 @@ import {
   DRIVE_MINUTE_OPTIONS,
   driveMinutesToMeters,
   haversineMeters,
+  isGenericArea,
+  isUnplacedRestaurant,
+  UNPLACED_RESTAURANT_ID,
   type RestaurantWithDishes,
 } from '../domain/types';
-import { ArrowUp, Camera, ForkKnife, IconProvider, ListBullets, MapTrifold, Plus, SignOut, WifiSlash } from '../icons';
+import {
+  ArrowUp,
+  Camera,
+  ForkKnife,
+  IconProvider,
+  Images,
+  ListBullets,
+  MapTrifold,
+  Plus,
+  SignOut,
+  WifiSlash,
+} from '../icons';
 import { SWIPE_BACKDROP_ATTR, SWIPE_PAGE_ATTR, useEdgeSwipeBack, useRestaurantHistory, useSmoothScrollToTop } from './navigationHooks';
 import { PasscodeGate } from './PasscodeGate';
 import { QuickLogDrawer } from './QuickLogDrawer';
@@ -227,17 +243,28 @@ function useUserCoords() {
     );
   }, []);
 
+  const hasCoordsRef = useRef(false);
+  hasCoordsRef.current = coords !== null;
+
   useEffect(() => {
     let cancelled = false;
-    void navigator.permissions
-      ?.query({ name: 'geolocation' })
-      .then((status) => {
-        if (!cancelled && status.state === 'granted') request();
-      })
-      // Browsers without the Permissions API just wait for the user to pick a drive range.
-      .catch(() => undefined);
+    const tryIfGranted = () => {
+      void navigator.permissions
+        ?.query({ name: 'geolocation' })
+        .then((status) => {
+          if (!cancelled && status.state === 'granted') request();
+        })
+        // Browsers without the Permissions API just wait for the user to pick a drive range.
+        .catch(() => undefined);
+    };
+    tryIfGranted();
+    const handleOnline = () => {
+      if (!hasCoordsRef.current) tryIfGranted();
+    };
+    window.addEventListener('online', handleOnline);
     return () => {
       cancelled = true;
+      window.removeEventListener('online', handleOnline);
     };
   }, [request]);
 
@@ -426,9 +453,18 @@ function DishbookShell() {
   const activeDriveMinutes =
     driveRange === OTHER_RANGE ? otherMinutes : driveRange ? Number(driveRange) : null;
 
+  const unplacedBucket = useMemo(
+    () => restaurants.find((r) => isUnplacedRestaurant(r) && r.dishes.length > 0) ?? null,
+    [restaurants],
+  );
+  const realRestaurants = useMemo(
+    () => restaurants.filter((r) => !isUnplacedRestaurant(r)),
+    [restaurants],
+  );
+
   const filteredPlaces = useMemo(() => {
     const q = deferredQuery.trim().toLowerCase();
-    const list = sortPlaces(q ? restaurants.filter((r) => matchesQuery(r, q)) : restaurants, deferredSortMode);
+    const list = sortPlaces(q ? realRestaurants.filter((r) => matchesQuery(r, q)) : realRestaurants, deferredSortMode);
     if (activeDriveMinutes === null || !location.coords) return list;
     const maxMeters = driveMinutesToMeters(activeDriveMinutes);
     const coords = location.coords;
@@ -436,7 +472,7 @@ function DishbookShell() {
       const meters = distanceTo(place, coords);
       return meters !== null && meters <= maxMeters;
     });
-  }, [restaurants, deferredQuery, deferredSortMode, activeDriveMinutes, location.coords]);
+  }, [realRestaurants, deferredQuery, deferredSortMode, activeDriveMinutes, location.coords]);
 
   const activeRestaurant = restaurants.find((r) => r.id === activeRestaurantId) ?? null;
 
@@ -463,9 +499,15 @@ function DishbookShell() {
     },
     [],
   );
-  const handleDishUpdated = useCallback((dish: Parameters<typeof mergeUpdatedDish>[1]) => {
-    setRestaurants((prev) => mergeUpdatedDish(prev, dish));
-  }, []);
+  const handleDishUpdated = useCallback(
+    (
+      dish: Parameters<typeof mergeUpdatedDish>[1],
+      movedToRestaurant?: Parameters<typeof mergeUpdatedDish>[2],
+    ) => {
+      setRestaurants((prev) => mergeUpdatedDish(prev, dish, movedToRestaurant));
+    },
+    [],
+  );
   const handleDishDeleted = useCallback((restaurantId: string, dishId: string) => {
     setRestaurants((prev) => mergeDeletedDish(prev, restaurantId, dishId));
   }, []);
@@ -495,19 +537,46 @@ function DishbookShell() {
     onAuthExpired: handleAuthExpired,
   });
 
-  // Lazily enrich places missing map coordinates or Google/Yelp ratings in small background batches when online.
+  const [enrichEpoch, setEnrichEpoch] = useState(0);
+  const prevOnlineRef = useRef(backgroundSaves.isOnline);
+  const prevPendingRef = useRef(backgroundSaves.pendingCount);
+  const lastEnrichEpochRef = useRef(-1);
+
+  // Re-arm location and rating enrichment whenever the device reconnects or finishes syncing offline saves.
   useEffect(() => {
-    if (authState !== 'ready' || !backgroundSaves.isOnline || restaurants.length === 0) return undefined;
-    if (enrichStartedRef.current) return undefined;
-    const needsAny = restaurants.some(
-      (r) =>
-        !r.id.startsWith('temp-') &&
-        (r.lat === null || r.lng === null || (r.googleRating === undefined && r.yelpRating === undefined)),
-    );
-    if (!needsAny) return undefined;
+    const reconnected = !prevOnlineRef.current && backgroundSaves.isOnline;
+    const finishedSync = prevPendingRef.current > 0 && backgroundSaves.pendingCount === 0 && backgroundSaves.isOnline;
+    prevOnlineRef.current = backgroundSaves.isOnline;
+    prevPendingRef.current = backgroundSaves.pendingCount;
+    if (reconnected || finishedSync) {
+      enrichStartedRef.current = false;
+      setEnrichEpoch((n) => n + 1);
+    }
+  }, [backgroundSaves.isOnline, backgroundSaves.pendingCount]);
+
+  const hasEnrichable = useMemo(
+    () =>
+      realRestaurants.some(
+        (r) =>
+          !r.id.startsWith('temp-') &&
+          (r.lat === null ||
+            r.lng === null ||
+            isGenericArea(r.area) ||
+            r.googleRating === null ||
+            r.yelpRating === null),
+      ),
+    [realRestaurants],
+  );
+
+  // Lazily enrich places missing map coordinates, area, or Google/Yelp ratings when online and after reconnecting.
+  useEffect(() => {
+    if (authState !== 'ready' || !backgroundSaves.isOnline || !hasEnrichable) return undefined;
+    if (enrichStartedRef.current && lastEnrichEpochRef.current === enrichEpoch) return undefined;
     enrichStartedRef.current = true;
+    lastEnrichEpochRef.current = enrichEpoch;
 
     let cancelled = false;
+    let activeTimer: number | null = null;
     const runBatch = async (batchesLeft: number) => {
       if (cancelled || batchesLeft <= 0) return;
       try {
@@ -517,24 +586,26 @@ function DishbookShell() {
           setRestaurants((prev) => mergeEnrichedRestaurants(prev, res.updated));
         }
         if (res.remaining > 0 && res.updated.length > 0) {
-          window.setTimeout(() => {
+          activeTimer = window.setTimeout(() => {
             void runBatch(batchesLeft - 1);
-          }, 1500);
+          }, 1200);
         }
       } catch {
-        // Enrichment is strictly best-effort; ignore offline or transient errors.
+        // Allow retry on reconnect if a transient network error hit mid-batch.
+        enrichStartedRef.current = false;
       }
     };
 
-    const timer = window.setTimeout(() => {
+    const initialDelayMs = enrichEpoch > 0 ? 300 : 800;
+    activeTimer = window.setTimeout(() => {
       void runBatch(4);
-    }, 1200);
+    }, initialDelayMs);
 
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
+      if (activeTimer !== null) window.clearTimeout(activeTimer);
     };
-  }, [authState, backgroundSaves.isOnline, restaurants]);
+  }, [authState, backgroundSaves.isOnline, enrichEpoch, hasEnrichable]);
 
   const goBack = useCallback(() => {
     openRestaurant(null);
@@ -565,7 +636,7 @@ function DishbookShell() {
   }
 
   const openQuickLog = useCallback((locked: RestaurantWithDishes | null = null) => {
-    setQuickLog({ open: true, locked });
+    setQuickLog({ open: true, locked: locked && !isUnplacedRestaurant(locked) ? locked : null });
   }, []);
 
   async function handleSignOut() {
@@ -603,6 +674,11 @@ function DishbookShell() {
   const empty = filteredPlaces.length === 0;
   const showSavingPill = backgroundSaves.pendingCount > 0 && backgroundSaves.isOnline;
   const showOfflinePill = !backgroundSaves.isOnline;
+  const unplacedPhotos = unplacedBucket
+    ? unplacedBucket.dishes
+        .flatMap((d) => (d.photoUrl ? [{ id: d.id, photoUrl: d.photoUrl }] : []))
+        .slice(0, 3)
+    : [];
 
   return (
     <div className="dl-shell">
@@ -689,6 +765,40 @@ function DishbookShell() {
             )}
           </AnimatePresence>
 
+          <AnimatePresence initial={false}>
+            {unplacedBucket && viewMode === VIEW.list && !query.trim() && (
+              <Presence key="unplaced-tray" expand collapse>
+                <PressableCard
+                  className="dl-unplaced-tray"
+                  onClick={() => openPlace(UNPLACED_RESTAURANT_ID)}
+                >
+                  <div className="dl-unplaced-tray-info">
+                    <div className="dl-unplaced-tray-head">
+                      <span className="dl-unplaced-tray-title">Needs a place</span>
+                      <Badge tone="accent" variant="soft">
+                        {unplacedBucket.dishes.length}
+                      </Badge>
+                    </div>
+                    <p className="dl-unplaced-tray-sub">
+                      {unplacedBucket.dishes.length === 1
+                        ? '1 logged dish waiting for a restaurant'
+                        : `${unplacedBucket.dishes.length} logged dishes waiting for a restaurant`}
+                    </p>
+                  </div>
+                  {unplacedPhotos.length > 0 ? (
+                    <div className="dl-unplaced-tray-thumbs" aria-hidden="true">
+                      {unplacedPhotos.map((d) => (
+                        <img key={d.id} src={d.photoUrl} alt="" className="dl-unplaced-tray-thumb" />
+                      ))}
+                    </div>
+                  ) : (
+                    <Images size={22} aria-hidden="true" className="dl-unplaced-tray-icon" />
+                  )}
+                </PressableCard>
+              </Presence>
+            )}
+          </AnimatePresence>
+
           {loadingList && restaurants.length === 0 ? (
             <div className="dl-restaurant-list">
               <Skeleton shape="block" />
@@ -705,16 +815,16 @@ function DishbookShell() {
           ) : empty ? (
             <EmptyState
               icon={<ForkKnife size={28} />}
-              title={restaurants.length === 0 ? 'No restaurants logged yet' : 'No matching places'}
+              title={realRestaurants.length === 0 ? 'No restaurants logged yet' : 'No matching places'}
               body={
-                restaurants.length === 0
+                realRestaurants.length === 0
                   ? 'Tap Log dish to snap your first plate and rate it.'
                   : driveRange
                     ? 'Try a longer drive or a different search.'
                     : 'Try a different search.'
               }
               action={
-                restaurants.length === 0 ? (
+                realRestaurants.length === 0 ? (
                   <Button variant="primary" icon={<Camera size={18} />} onClick={() => openQuickLog(null)}>
                     Log first dish
                   </Button>
@@ -766,6 +876,8 @@ function DishbookShell() {
           {(requestClose) => (
             <RestaurantDetailView
               restaurant={activeRestaurant}
+              restaurants={realRestaurants}
+              userCoords={location.coords}
               onBack={requestClose}
               onDataChanged={() => void loadData()}
               onEnqueueDishUpdate={backgroundSaves.enqueueUpdate}
@@ -813,7 +925,11 @@ function DishbookShell() {
           variant="primary"
           icon={<Plus size={20} weight="bold" />}
           className="dl-dock-btn shape-capsule"
-          aria-label={activeRestaurant ? `Log dish at ${activeRestaurant.name}` : 'Log dish'}
+          aria-label={
+            activeRestaurant && !isUnplacedRestaurant(activeRestaurant)
+              ? `Log dish at ${activeRestaurant.name}`
+              : 'Log dish'
+          }
           onClick={() => openQuickLog(activeRestaurant)}
         >
           Log dish
@@ -845,8 +961,10 @@ function DishbookShell() {
       <QuickLogDrawer
         open={quickLog.open}
         onOpenChange={(open) => setQuickLog((s) => ({ ...s, open }))}
-        restaurants={restaurants}
+        restaurants={realRestaurants}
         lockedRestaurant={quickLog.locked}
+        userCoords={location.coords}
+        isOnline={backgroundSaves.isOnline}
         onViewPlace={openPlace}
         onDishSaved={() => void loadData()}
         onEnqueueSave={backgroundSaves.enqueueCreate}

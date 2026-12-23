@@ -1,5 +1,13 @@
 import type { Env } from './env.ts';
+import { extractAreaFromNominatim, type NominatimAddress } from './geo.ts';
 import type { RestaurantRow } from './records.ts';
+
+export const UNPLACED_RESTAURANT_ID = '__unplaced__';
+
+export function isGenericArea(area?: string | null): boolean {
+  const norm = (area ?? '').trim().toLowerCase();
+  return !norm || norm === 'unknown' || norm === 'other' || norm === 'nearby';
+}
 
 export interface ExternalRatingRow {
   restaurant_id: string;
@@ -132,7 +140,7 @@ export async function deleteExternalRating(env: Env, restaurantId: string): Prom
   }
 }
 
-interface GoogleMatch {
+interface RatingMatch {
   rating: number | null;
   reviewCount: number | null;
   url: string | null;
@@ -141,12 +149,145 @@ interface GoogleMatch {
   address: string | null;
 }
 
+const PUBLIC_FETCH_HEADERS = {
+  'User-Agent':
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+  'Accept-Language': 'en-US,en;q=0.9',
+  Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+};
+
+function clampRating(value: number): number | null {
+  if (!Number.isFinite(value) || value < 1 || value > 5) return null;
+  return Math.round(value * 10) / 10;
+}
+
+function parseReviewCountInt(raw?: string | number | null): number | null {
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) && raw >= 0 ? Math.round(raw) : null;
+  }
+  if (!raw) return null;
+  const cleaned = raw.replace(/,/g, '').trim();
+  if (/^\d+(?:\.\d+)?k$/i.test(cleaned)) {
+    const num = Number(cleaned.slice(0, -1));
+    return Number.isFinite(num) ? Math.round(num * 1000) : null;
+  }
+  const n = Number(cleaned);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
+}
+
+/** Extracts a Schema.org aggregateRating from JSON-LD script blocks in an HTML page. */
+export function parseJsonLdAggregateRating(html: string): { rating: number; reviewCount: number | null } | null {
+  const scriptRegex = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = scriptRegex.exec(html)) !== null) {
+    const raw = match[1]?.trim();
+    if (!raw || raw.length > 200_000) continue;
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      const queue: unknown[] = Array.isArray(parsed) ? [...parsed] : [parsed];
+      while (queue.length > 0) {
+        const node = queue.shift();
+        if (!node || typeof node !== 'object') continue;
+        const rec = node as Record<string, unknown>;
+        if (rec.aggregateRating && typeof rec.aggregateRating === 'object') {
+          const agg = rec.aggregateRating as Record<string, unknown>;
+          const rating = clampRating(Number(agg.ratingValue));
+          if (rating !== null) {
+            const count = parseReviewCountInt(
+              (agg.reviewCount as string | number | undefined) ?? (agg.ratingCount as string | number | undefined),
+            );
+            return { rating, reviewCount: count };
+          }
+        }
+        if (Array.isArray(rec['@graph'])) {
+          queue.push(...rec['@graph']);
+        }
+      }
+    } catch {
+      // Ignore invalid JSON-LD blocks
+    }
+  }
+  return null;
+}
+
+/** Extracts Yelp rating and review count from a Yelp business or search HTML page. */
+export function parseYelpRatingFromHtml(html: string): { rating: number; reviewCount: number | null } | null {
+  const ld = parseJsonLdAggregateRating(html);
+  if (ld) return ld;
+
+  const embedded = html.match(/"rating"\s*:\s*([1-5](?:\.[0-9])?)\s*,\s*"reviewCount"\s*:\s*(\d+)/);
+  if (embedded) {
+    const rating = clampRating(Number(embedded[1]));
+    if (rating !== null) {
+      return { rating, reviewCount: parseReviewCountInt(embedded[2]) };
+    }
+  }
+
+  const aria = html.match(/([1-5](?:\.[0-9])?)\s+star rating/i);
+  if (aria) {
+    const rating = clampRating(Number(aria[1]));
+    if (rating !== null) {
+      const reviews = html.match(/(\d[\d,]*)\s+reviews?/i);
+      return { rating, reviewCount: parseReviewCountInt(reviews?.[1]) };
+    }
+  }
+  return null;
+}
+
+/** Extracts Google Maps rating and review count from HTML metadata or embedded app state. */
+export function parseGoogleRatingFromHtml(html: string): { rating: number; reviewCount: number | null } | null {
+  const ld = parseJsonLdAggregateRating(html);
+  if (ld) return ld;
+
+  const metaPatterns = [
+    /([1-5]\.[0-9])\s*(?:★|stars?)\s*(?:\(|·|\s)\s*([\d,]+(?:\.\d+)?k?)\s*(?:reviews?|\))/i,
+    /Rating\s*:\s*([1-5](?:\.[0-9])?)\s*(?:\/\s*5)?(?:\s*[·•-]\s*([\d,]+)\s*(?:reviews?|votes?))?/i,
+    /([1-5]\.[0-9])\s+out of\s+5(?:\s+stars?)?(?:[^0-9]{0,20}([\d,]+)\s+reviews?)?/i,
+  ];
+  for (const re of metaPatterns) {
+    const m = html.match(re);
+    if (m) {
+      const rating = clampRating(Number(m[1]));
+      if (rating !== null) {
+        return { rating, reviewCount: parseReviewCountInt(m[2]) };
+      }
+    }
+  }
+  return null;
+}
+
+/** Extracts an allowlisted Yelp business URL (`https://www.yelp.com/biz/...`) from search HTML. */
+export function extractYelpBizUrl(html: string): string | null {
+  const decoded = html.replace(/&amp;/g, '&');
+  const direct = decoded.match(/https?:\/\/(?:www\.)?yelp\.com\/biz\/([a-z0-9][a-z0-9-]{2,120})/i);
+  if (direct?.[1]) {
+    return `https://www.yelp.com/biz/${direct[1]}`;
+  }
+  const encoded = decoded.match(/uddg=(https?%3A%2F%2F(?:www\.)?yelp\.com%2Fbiz%2F[a-z0-9%-]+)/i);
+  if (encoded?.[1]) {
+    try {
+      const candidate = new URL(decodeURIComponent(encoded[1]));
+      if (
+        (candidate.hostname === 'www.yelp.com' || candidate.hostname === 'yelp.com') &&
+        /^\/biz\/[a-z0-9][a-z0-9-]{2,120}$/i.test(candidate.pathname)
+      ) {
+        return `https://www.yelp.com${candidate.pathname}`;
+      }
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 async function fetchGoogleRating(
   restaurant: RestaurantRow,
   apiKey: string,
   fetchImpl: typeof fetch,
-): Promise<GoogleMatch | null> {
-  const queryParts = [restaurant.name, restaurant.address || restaurant.area].filter(Boolean);
+): Promise<RatingMatch | null> {
+  const queryParts = [restaurant.name, restaurant.address || (isGenericArea(restaurant.area) ? '' : restaurant.area)].filter(
+    Boolean,
+  );
   const body: Record<string, unknown> = {
     textQuery: queryParts.join(' '),
     maxResultCount: 1,
@@ -197,20 +338,66 @@ async function fetchGoogleRating(
   }
 }
 
-interface YelpMatch {
-  rating: number | null;
-  reviewCount: number | null;
-  url: string | null;
-  lat: number | null;
-  lng: number | null;
-  address: string | null;
+async function fetchGoogleRatingKeyless(
+  restaurant: RestaurantRow,
+  fetchImpl: typeof fetch,
+): Promise<RatingMatch | null> {
+  const locationText = restaurant.address || (isGenericArea(restaurant.area) ? '' : restaurant.area);
+  const query = [restaurant.name, locationText].filter(Boolean).join(' ').trim();
+  if (!query) return null;
+
+  try {
+    const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+    const res = await fetchImpl(mapsUrl, {
+      headers: PUBLIC_FETCH_HEADERS,
+      signal: AbortSignal.timeout(4500),
+    });
+    if (res.ok) {
+      const html = (await res.text()).slice(0, 260_000);
+      const parsed = parseGoogleRatingFromHtml(html);
+      if (parsed) {
+        return {
+          rating: parsed.rating,
+          reviewCount: parsed.reviewCount,
+          url: mapsUrl,
+          lat: null,
+          lng: null,
+          address: null,
+        };
+      }
+    }
+  } catch {
+    // Fall through to public search snippet lookup
+  }
+
+  try {
+    const ddgQuery = `"${restaurant.name}" ${locationText} google reviews rating`.trim();
+    const res = await fetchImpl(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(ddgQuery)}`, {
+      headers: PUBLIC_FETCH_HEADERS,
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!res.ok) return null;
+    const html = (await res.text()).slice(0, 180_000);
+    const parsed = parseGoogleRatingFromHtml(html);
+    if (!parsed) return null;
+    return {
+      rating: parsed.rating,
+      reviewCount: parsed.reviewCount,
+      url: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`,
+      lat: null,
+      lng: null,
+      address: null,
+    };
+  } catch {
+    return null;
+  }
 }
 
 async function fetchYelpRating(
   restaurant: RestaurantRow,
   apiKey: string,
   fetchImpl: typeof fetch,
-): Promise<YelpMatch | null> {
+): Promise<RatingMatch | null> {
   const params = new URLSearchParams({
     term: restaurant.name,
     limit: '1',
@@ -219,7 +406,7 @@ async function fetchYelpRating(
     params.set('latitude', String(restaurant.lat));
     params.set('longitude', String(restaurant.lng));
   } else {
-    params.set('location', restaurant.address || restaurant.area || 'New Jersey');
+    params.set('location', restaurant.address || (isGenericArea(restaurant.area) ? 'New Jersey' : restaurant.area));
   }
 
   try {
@@ -255,28 +442,152 @@ async function fetchYelpRating(
   }
 }
 
+async function fetchYelpRatingKeyless(
+  restaurant: RestaurantRow,
+  fetchImpl: typeof fetch,
+): Promise<RatingMatch | null> {
+  const locationText = restaurant.address || (isGenericArea(restaurant.area) ? '' : restaurant.area);
+  let bizUrl: string | null = null;
+
+  try {
+    const ddgQuery = `site:yelp.com/biz "${restaurant.name}" ${locationText}`.trim();
+    const res = await fetchImpl(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(ddgQuery)}`, {
+      headers: PUBLIC_FETCH_HEADERS,
+      signal: AbortSignal.timeout(4500),
+    });
+    if (res.ok) {
+      const html = (await res.text()).slice(0, 180_000);
+      bizUrl = extractYelpBizUrl(html);
+      const fromSnippet = parseYelpRatingFromHtml(html) ?? parseGoogleRatingFromHtml(html);
+      if (fromSnippet) {
+        return {
+          rating: fromSnippet.rating,
+          reviewCount: fromSnippet.reviewCount,
+          url: bizUrl,
+          lat: null,
+          lng: null,
+          address: null,
+        };
+      }
+    }
+  } catch {
+    // Fall through to direct Yelp page lookup
+  }
+
+  // Strictly allowlisted yelp.com/biz URL only (no arbitrary redirects).
+  if (bizUrl && /^https:\/\/www\.yelp\.com\/biz\/[a-z0-9-]+$/i.test(bizUrl)) {
+    try {
+      const res = await fetchImpl(bizUrl, {
+        headers: PUBLIC_FETCH_HEADERS,
+        redirect: 'manual',
+        signal: AbortSignal.timeout(4500),
+      });
+      if (res.ok) {
+        const html = (await res.text()).slice(0, 260_000);
+        const parsed = parseYelpRatingFromHtml(html);
+        if (parsed) {
+          return {
+            rating: parsed.rating,
+            reviewCount: parsed.reviewCount,
+            url: bizUrl,
+            lat: null,
+            lng: null,
+            address: null,
+          };
+        }
+      }
+    } catch {
+      // Ignore blocked or timed out biz page
+    }
+  }
+
+  try {
+    const params = new URLSearchParams({
+      find_desc: restaurant.name,
+      find_loc: locationText || 'New Jersey',
+    });
+    const searchUrl = `https://www.yelp.com/search?${params.toString()}`;
+    const res = await fetchImpl(searchUrl, {
+      headers: PUBLIC_FETCH_HEADERS,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!res.ok) return null;
+    const html = (await res.text()).slice(0, 260_000);
+    const parsed = parseYelpRatingFromHtml(html);
+    if (!parsed) return null;
+    return {
+      rating: parsed.rating,
+      reviewCount: parsed.reviewCount,
+      url: extractYelpBizUrl(html) ?? bizUrl,
+      lat: null,
+      lng: null,
+      address: null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function geocodeViaNominatim(
   restaurant: RestaurantRow,
   fetchImpl: typeof fetch,
-): Promise<{ lat: number; lng: number; address: string | null } | null> {
-  const query = [restaurant.name, restaurant.address || restaurant.area].filter(Boolean).join(', ');
+): Promise<{ lat: number; lng: number; address: string | null; area: string | null } | null> {
+  const areaHint = isGenericArea(restaurant.area) ? '' : restaurant.area;
+  const query = [restaurant.name, restaurant.address || areaHint].filter(Boolean).join(', ');
   if (!query) return null;
   try {
     const res = await fetchImpl(
-      `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`,
+      `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=1&q=${encodeURIComponent(query)}`,
       {
         headers: { 'User-Agent': 'DishbookFamilyLog/1.0', Accept: 'application/json' },
         signal: AbortSignal.timeout(4500),
       },
     );
     if (!res.ok) return null;
-    const rows = (await res.json()) as Array<{ lat?: string; lon?: string; display_name?: string }>;
+    const rows = (await res.json()) as Array<{
+      lat?: string;
+      lon?: string;
+      display_name?: string;
+      address?: NominatimAddress;
+    }>;
     const first = rows[0];
     if (!first?.lat || !first?.lon) return null;
     const lat = Number(first.lat);
     const lng = Number(first.lon);
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-    return { lat, lng, address: first.display_name?.split(',').slice(0, 3).join(',').trim() || null };
+    return {
+      lat,
+      lng,
+      address: first.display_name?.split(',').slice(0, 3).join(',').trim() || null,
+      area: extractAreaFromNominatim(first.address),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function reverseGeocodeViaNominatim(
+  lat: number,
+  lng: number,
+  fetchImpl: typeof fetch,
+): Promise<{ area: string | null; address: string | null } | null> {
+  try {
+    const res = await fetchImpl(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
+        lat.toFixed(6),
+      )}&lon=${encodeURIComponent(lng.toFixed(6))}&zoom=16&addressdetails=1`,
+      {
+        headers: { 'User-Agent': 'DishbookFamilyLog/1.0', Accept: 'application/json' },
+        signal: AbortSignal.timeout(4500),
+      },
+    );
+    if (!res.ok) return null;
+    const body = (await res.json()) as { display_name?: string; address?: NominatimAddress };
+    return {
+      area: extractAreaFromNominatim(body.address),
+      address: body.display_name?.split(',').slice(0, 3).join(',').trim() || null,
+    };
   } catch {
     return null;
   }
@@ -284,6 +595,7 @@ async function geocodeViaNominatim(
 
 export interface EnrichmentResult {
   id: string;
+  area: string;
   lat: number | null;
   lng: number | null;
   address: string | null;
@@ -293,8 +605,8 @@ export interface EnrichmentResult {
 }
 
 /**
- * Fetches and caches Google/Yelp ratings (when keys are configured) and missing map coordinates
- * for a restaurant, storing the results in D1 so subsequent visits work offline too.
+ * Fetches and caches Google/Yelp ratings (via official APIs when configured, with keyless fallback)
+ * and missing map coordinates/area for a restaurant, storing the results in D1 so subsequent visits work offline.
  */
 export async function enrichRestaurantMetadata(
   env: Env,
@@ -307,18 +619,39 @@ export async function enrichRestaurantMetadata(
   const existing = await readExternalRating(env, restaurant.id);
   const current = mapExternalRatingRow(existing);
 
+  if (restaurant.id === UNPLACED_RESTAURANT_ID || restaurant.external_place_id === UNPLACED_RESTAURANT_ID) {
+    return {
+      id: restaurant.id,
+      area: restaurant.area,
+      lat: restaurant.lat,
+      lng: restaurant.lng,
+      address: restaurant.address,
+      ratings: current,
+      googleConfigured: Boolean(googleKey),
+      yelpConfigured: Boolean(yelpKey),
+    };
+  }
+
+  const needGoogle = options.force || current.googleRating === null;
+  const needYelp = options.force || current.yelpRating === null;
+
   const [google, yelp] = await Promise.all([
-    googleKey && (options.force || current.googleRating === null)
-      ? fetchGoogleRating(restaurant, googleKey, fetchImpl)
+    needGoogle
+      ? (googleKey ? fetchGoogleRating(restaurant, googleKey, fetchImpl) : Promise.resolve(null)).then(
+          (res) => res ?? fetchGoogleRatingKeyless(restaurant, fetchImpl),
+        )
       : Promise.resolve(null),
-    yelpKey && (options.force || current.yelpRating === null)
-      ? fetchYelpRating(restaurant, yelpKey, fetchImpl)
+    needYelp
+      ? (yelpKey ? fetchYelpRating(restaurant, yelpKey, fetchImpl) : Promise.resolve(null)).then(
+          (res) => res ?? fetchYelpRatingKeyless(restaurant, fetchImpl),
+        )
       : Promise.resolve(null),
   ]);
 
   let nextLat = restaurant.lat ?? google?.lat ?? yelp?.lat ?? null;
   let nextLng = restaurant.lng ?? google?.lng ?? yelp?.lng ?? null;
   let nextAddress = restaurant.address ?? google?.address ?? yelp?.address ?? null;
+  let nextArea = restaurant.area;
 
   if (nextLat === null || nextLng === null) {
     const geo = await geocodeViaNominatim(restaurant, fetchImpl);
@@ -326,6 +659,13 @@ export async function enrichRestaurantMetadata(
       nextLat = geo.lat;
       nextLng = geo.lng;
       if (!nextAddress && geo.address) nextAddress = geo.address;
+      if (isGenericArea(nextArea) && geo.area) nextArea = geo.area;
+    }
+  } else if (isGenericArea(nextArea) || !nextAddress) {
+    const rev = await reverseGeocodeViaNominatim(nextLat, nextLng, fetchImpl);
+    if (rev) {
+      if (isGenericArea(nextArea) && rev.area) nextArea = rev.area;
+      if (!nextAddress && rev.address) nextAddress = rev.address;
     }
   }
 
@@ -339,12 +679,13 @@ export async function enrichRestaurantMetadata(
   };
 
   if (
+    nextArea !== restaurant.area ||
     nextLat !== restaurant.lat ||
     nextLng !== restaurant.lng ||
     nextAddress !== restaurant.address
   ) {
-    await env.DB.prepare('UPDATE restaurants SET address = ?, lat = ?, lng = ? WHERE id = ?')
-      .bind(nextAddress, nextLat, nextLng, restaurant.id)
+    await env.DB.prepare('UPDATE restaurants SET area = ?, address = ?, lat = ?, lng = ? WHERE id = ?')
+      .bind(nextArea, nextAddress, nextLat, nextLng, restaurant.id)
       .run();
   }
 
@@ -354,6 +695,7 @@ export async function enrichRestaurantMetadata(
 
   return {
     id: restaurant.id,
+    area: nextArea,
     lat: nextLat,
     lng: nextLng,
     address: nextAddress,
@@ -362,3 +704,4 @@ export async function enrichRestaurantMetadata(
     yelpConfigured: Boolean(yelpKey),
   };
 }
+

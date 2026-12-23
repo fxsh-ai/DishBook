@@ -10,8 +10,17 @@ import {
   type CreateDishPayload,
   type UpdateDishPayload,
 } from '../domain/api';
-import { loadOutbox, putOutboxItem, removeOutboxItem, type OutboxItem } from '../domain/offlineStore';
-import type { Dish, Restaurant } from '../domain/types';
+import {
+  loadOutbox,
+  putOutboxItem,
+  remapDishGeoHint,
+  removeDishGeoHint,
+  removeOutboxItem,
+  saveDishGeoHint,
+  type DishGeoHint,
+  type OutboxItem,
+} from '../domain/offlineStore';
+import { UNPLACED_RESTAURANT_ID, type Dish, type Restaurant } from '../domain/types';
 
 export interface BackgroundCreateDishJob {
   payload: Omit<CreateDishPayload, 'photo'>;
@@ -20,6 +29,7 @@ export interface BackgroundCreateDishJob {
   placeName: string;
   previewUrl?: string | null;
   autoSaved?: boolean;
+  geoHint?: DishGeoHint | null;
 }
 
 export interface BackgroundUpdateDishJob {
@@ -79,7 +89,7 @@ export function useBackgroundSaves({
     created: { dish: Dish; restaurant: Restaurant },
     tempIds?: { tempDishId?: string; tempRestaurantId?: string | null },
   ) => void;
-  onDishUpdated: (dish: Dish) => void;
+  onDishUpdated: (dish: Dish, movedToRestaurant?: Restaurant) => void;
   onDishDeleted: (restaurantId: string, dishId: string) => void;
   onRestaurantUpdated: (restaurant: Restaurant) => void;
   onRestaurantDeleted: (restaurantId: string) => void;
@@ -129,15 +139,21 @@ export function useBackgroundSaves({
         const item = queueRef.current[0]!;
         try {
           if (item.type === 'createDish') {
-            const resolvedRestaurantId = remapId(item.payload.restaurantId);
-            const createsPlace = !resolvedRestaurantId;
+            const isUnplaced =
+              item.payload.restaurantId === UNPLACED_RESTAURANT_ID ||
+              (!item.payload.restaurantId && !item.payload.restaurantName);
+            const resolvedRestaurantId = isUnplaced ? UNPLACED_RESTAURANT_ID : remapId(item.payload.restaurantId);
+            const createsPlace = !isUnplaced && !resolvedRestaurantId;
             const result = await createDish({
               ...item.payload,
               restaurantId: resolvedRestaurantId,
               restaurantName: createsPlace ? item.payload.restaurantName || item.placeName : undefined,
               photo: item.photoBlob,
             });
-            if (item.tempDishId) idRemapRef.current.set(item.tempDishId, result.dish.id);
+            if (item.tempDishId) {
+              idRemapRef.current.set(item.tempDishId, result.dish.id);
+              void remapDishGeoHint(item.tempDishId, result.dish.id);
+            }
             if (item.tempRestaurantId) idRemapRef.current.set(item.tempRestaurantId, result.restaurant.id);
             onDishCreated(result, {
               tempDishId: item.tempDishId,
@@ -145,13 +161,15 @@ export function useBackgroundSaves({
             });
             toast.add({
               type: 'success',
-              title: 'Saved',
-              description: formatSavedDishDescription(
-                item.payload.name,
-                item.payload.rating,
-                item.hasPhoto || item.photoBlob !== null,
-                result.restaurant.name,
-              ),
+              title: isUnplaced ? 'Saved to Needs a place' : 'Saved',
+              description: isUnplaced
+                ? 'Assign a location whenever you are ready.'
+                : formatSavedDishDescription(
+                    item.payload.name,
+                    item.payload.rating,
+                    item.hasPhoto || item.photoBlob !== null,
+                    result.restaurant.name,
+                  ),
               actionProps: {
                 children: 'View',
                 onClick: () => onViewPlace(result.restaurant.id),
@@ -159,13 +177,37 @@ export function useBackgroundSaves({
             });
           } else if (item.type === 'updateDish') {
             const dishId = remapId(item.dishId) ?? item.dishId;
-            const result = await updateDish(dishId, { ...item.payload, photo: item.photoBlob });
-            onDishUpdated(result.dish);
-            toast.add({ type: 'success', title: 'Dish updated' });
+            const remappedTargetId = item.payload.restaurantId ? remapId(item.payload.restaurantId) : undefined;
+            const result = await updateDish(dishId, {
+              ...item.payload,
+              restaurantId: remappedTargetId,
+              photo: item.photoBlob,
+            });
+            if (item.tempTargetRestaurantId && result.restaurant) {
+              idRemapRef.current.set(item.tempTargetRestaurantId, result.restaurant.id);
+            }
+            if (result.restaurant && result.restaurant.id !== UNPLACED_RESTAURANT_ID) {
+              void removeDishGeoHint(dishId);
+            }
+            const movedPlace = result.restaurant;
+            onDishUpdated(result.dish, movedPlace);
+            toast.add(
+              movedPlace
+                ? {
+                    type: 'success',
+                    title: `Moved to ${movedPlace.name}`,
+                    actionProps: {
+                      children: 'View',
+                      onClick: () => onViewPlace(movedPlace.id),
+                    },
+                  }
+                : { type: 'success', title: 'Dish updated' },
+            );
           } else if (item.type === 'deleteDish') {
             const dishId = remapId(item.dishId) ?? item.dishId;
             const restaurantId = remapId(item.restaurantId) ?? item.restaurantId;
             await deleteDish(dishId);
+            void removeDishGeoHint(dishId);
             onDishDeleted(restaurantId, dishId);
           } else if (item.type === 'updateRestaurant') {
             const restaurantId = remapId(item.restaurantId) ?? item.restaurantId;
@@ -292,7 +334,14 @@ export function useBackgroundSaves({
       const now = Date.now();
       const id = makeTempId('outbox');
       const tempDishId = makeTempId('temp-dish');
-      const tempRestaurantId = job.payload.restaurantId ? null : makeTempId('temp-place');
+      const isUnplaced =
+        job.payload.restaurantId === UNPLACED_RESTAURANT_ID ||
+        (!job.payload.restaurantId && !job.payload.restaurantName);
+      const tempRestaurantId = isUnplaced || job.payload.restaurantId ? null : makeTempId('temp-place');
+
+      if (isUnplaced && job.geoHint) {
+        void saveDishGeoHint(tempDishId, job.geoHint);
+      }
 
       const commitWithPhoto = (photoBlob: Blob | null) => {
         const item: OutboxItem = {
@@ -311,12 +360,14 @@ export function useBackgroundSaves({
           toast.add({
             type: 'info',
             title: isOnline ? 'Auto-saved' : 'Auto-saved offline',
-            description: formatSavedDishDescription(
-              job.payload.name,
-              job.payload.rating,
-              item.hasPhoto,
-              job.placeName,
-            ),
+            description: isUnplaced
+              ? 'Saved to Needs a place.'
+              : formatSavedDishDescription(
+                  job.payload.name,
+                  job.payload.rating,
+                  item.hasPhoto,
+                  job.placeName,
+                ),
           });
         } else if (!isOnline) {
           toast.add({
@@ -342,6 +393,8 @@ export function useBackgroundSaves({
     (job: BackgroundUpdateDishJob) => {
       const now = Date.now();
       const id = makeTempId('outbox');
+      const tempTargetRestaurantId =
+        !job.payload.restaurantId && job.payload.restaurantName ? makeTempId('temp-place') : null;
 
       const commitWithPhoto = (photoBlob: Blob | null) => {
         const item: OutboxItem = {
@@ -350,6 +403,7 @@ export function useBackgroundSaves({
           createdAt: now,
           dishId: job.dishId,
           restaurantId: job.restaurantId,
+          tempTargetRestaurantId,
           payload: job.payload,
           photoBlob,
         };

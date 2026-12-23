@@ -241,4 +241,171 @@ describe('QuickLogDrawer', () => {
     expect(screen.getByRole('button', { name: 'Rate Jonah 5 out of 5' })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByRole('button', { name: 'Rate Diana 3 out of 5' })).toHaveAttribute('aria-pressed', 'false');
   });
+
+  it('logs a photo without a place into Needs a place and preserves EXIF GPS as geoHint', async () => {
+    const file = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], 'unplaced.jpg', { type: 'image/jpeg' });
+    vi.spyOn(photoTools, 'compressDishPhoto').mockResolvedValue({
+      blob: file,
+      gps: { lat: 40.7272, lng: -73.9866 },
+    });
+    vi.spyOn(api, 'fetchNearby').mockResolvedValue({
+      currentArea: 'East Village',
+      loggedNearby: [],
+      externalNearby: [],
+      source: 'local-only',
+    });
+    vi.stubGlobal('URL', {
+      ...URL,
+      createObjectURL: vi.fn(() => 'blob:unplaced-preview'),
+      revokeObjectURL: vi.fn(),
+    });
+    const onOpenChange = vi.fn();
+    const onEnqueueSave = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <Toast.Provider>
+        <QuickLogDrawer
+          open
+          onOpenChange={onOpenChange}
+          restaurants={[tavern]}
+          onDishSaved={() => {}}
+          onViewPlace={() => {}}
+          onEnqueueSave={onEnqueueSave}
+        />
+      </Toast.Provider>,
+    );
+
+    await user.upload(screen.getByLabelText('Take dish photo'), file);
+    await waitFor(() => {
+      expect(screen.getByText(/Saving to Needs a place/i)).toBeInTheDocument();
+    });
+    await user.click(screen.getByRole('button', { name: 'Save & close' }));
+
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(onEnqueueSave).toHaveBeenCalledTimes(1);
+    expect(onEnqueueSave.mock.calls[0]?.[0]).toMatchObject({
+      hasPhoto: true,
+      placeName: 'Needs a place',
+      geoHint: { lat: 40.7272, lng: -73.9866 },
+      payload: {
+        restaurantId: '__unplaced__',
+        name: '',
+      },
+    });
+  });
+
+  it('auto-suggests nearby places before typing and biases typed search by location', async () => {
+    const fetchNearbySpy = vi.spyOn(api, 'fetchNearby').mockImplementation(async (params) => {
+      if (params.q) {
+        return {
+          currentArea: 'East Village',
+          loggedNearby: [],
+          externalNearby: [
+            {
+              externalPlaceId: 'ext:sushi-nakazawa',
+              name: 'Sushi Nakazawa',
+              area: 'West Village',
+              address: '23 Commerce St',
+              lat: 40.7318,
+              lng: -74.0045,
+              distanceMeters: 220,
+              source: 'osm',
+            },
+          ],
+          source: 'osm',
+        };
+      }
+      return {
+        currentArea: 'East Village',
+        loggedNearby: [],
+        externalNearby: [
+          {
+            externalPlaceId: 'ext:raku',
+            name: 'Raku',
+            area: 'East Village',
+            address: '342 E 6th St',
+            lat: 40.7289,
+            lng: -73.987,
+            distanceMeters: 160,
+            source: 'osm',
+          },
+          {
+            externalPlaceId: 'ext:cha-an',
+            name: 'Cha-An',
+            area: 'East Village',
+            address: '230 E 9th St',
+            lat: 40.7294,
+            lng: -73.987,
+            distanceMeters: 210,
+            source: 'osm',
+          },
+        ],
+        source: 'osm',
+      };
+    });
+    const user = userEvent.setup();
+
+    render(
+      <Toast.Provider>
+        <QuickLogDrawer
+          open
+          onOpenChange={() => {}}
+          restaurants={[tavern]}
+          userCoords={{ lat: 40.7275, lng: -73.987 }}
+          onDishSaved={() => {}}
+          onViewPlace={() => {}}
+        />
+      </Toast.Provider>,
+    );
+
+    // Nearby external places appear automatically before the user types anything.
+    expect(await screen.findByText('Raku')).toBeInTheDocument();
+    expect(screen.getByText('Cha-An')).toBeInTheDocument();
+
+    // Typing triggers location-biased external search and surfaces live matches.
+    await user.type(screen.getByLabelText('Restaurant name'), 'Sushi');
+    expect(await screen.findByText('Sushi Nakazawa')).toBeInTheDocument();
+    expect(fetchNearbySpy).toHaveBeenCalledWith(
+      expect.objectContaining({ q: 'Sushi', lat: 40.7275, lng: -73.987 }),
+    );
+  });
+
+  it('auto-suggests menu items as you type a dish name and fills on selection', async () => {
+    const ramenSpot: RestaurantWithDishes = {
+      ...tavern,
+      id: 'r-menu-test',
+      name: 'Raku Udon',
+      area: 'East Village',
+    };
+    const fetchMenuSpy = vi.spyOn(api, 'fetchRestaurantMenu').mockResolvedValue({
+      items: ['Niku Udon', 'Kitsune Udon', 'Agedashi Tofu'],
+      source: 'menu',
+      menuUrl: 'https://raku.example/menu',
+      cuisine: 'japanese',
+    });
+    const user = userEvent.setup();
+
+    render(
+      <Toast.Provider>
+        <QuickLogDrawer
+          open
+          onOpenChange={() => {}}
+          restaurants={[ramenSpot]}
+          lockedRestaurant={ramenSpot}
+          onDishSaved={() => {}}
+          onViewPlace={() => {}}
+        />
+      </Toast.Provider>,
+    );
+
+    await waitFor(() => expect(fetchMenuSpy).toHaveBeenCalledTimes(1));
+    const dishInput = screen.getByLabelText('Dish name');
+    await user.type(dishInput, 'Nik');
+
+    const suggestion = await screen.findByText('Niku Udon');
+    expect(suggestion).toBeInTheDocument();
+    await user.click(suggestion);
+    expect(dishInput).toHaveValue('Niku Udon');
+  });
 });

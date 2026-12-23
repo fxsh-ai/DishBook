@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseFamilyNotesText } from '../domain/notesParser';
@@ -447,5 +447,246 @@ describe('DishbookApp end-to-end UI flows', () => {
     await user.click(screen.getByText('Niku Udon'));
     expect(await screen.findByRole('button', { name: 'Rate Jonah 5 out of 5' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Rate Diana 3 out of 5' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('shows Needs a place tray for unplaced photos and lets you assign them to a restaurant later', async () => {
+    let movePatchBody: Record<string, unknown> | null = null;
+    const unplacedBucket = {
+      id: '__unplaced__',
+      name: 'Needs a place',
+      area: 'Unplaced',
+      address: null,
+      lat: null,
+      lng: null,
+      externalPlaceId: '__unplaced__',
+      googleRating: null,
+      googleReviewCount: null,
+      googleUrl: null,
+      yelpRating: null,
+      yelpReviewCount: null,
+      yelpUrl: null,
+      createdAt: 1000,
+      updatedAt: 2500,
+      dishCount: 1,
+      avgRating: null,
+      topRating: null,
+      lastEatenAt: 2500,
+      dishes: [
+        {
+          id: 'd-unplaced-1',
+          restaurantId: '__unplaced__',
+          name: 'Mystery Ramen',
+          rating: null,
+          notes: 'Rich pork broth',
+          photoUrl: '/api/photos/d-unplaced-1',
+          loggedBy: null,
+          eatenAt: 2500,
+          createdAt: 2500,
+          updatedAt: 2500,
+        },
+      ],
+    };
+    const raku = {
+      id: 'r-1',
+      name: 'Raku',
+      area: 'East Village',
+      address: '342 E 6th St',
+      lat: 40.7272,
+      lng: -73.9866,
+      externalPlaceId: null,
+      googleRating: 4.7,
+      googleReviewCount: 1200,
+      googleUrl: 'https://maps.google.com/?q=Raku',
+      yelpRating: 4.5,
+      yelpReviewCount: 800,
+      yelpUrl: 'https://www.yelp.com/biz/raku',
+      createdAt: 1000,
+      updatedAt: 2000,
+      dishCount: 0,
+      avgRating: null,
+      topRating: null,
+      lastEatenAt: null,
+      dishes: [],
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/api/auth/session')) {
+        return new Response(JSON.stringify({ authenticated: true, configured: true }), { status: 200 });
+      }
+      if (url.includes('/api/restaurants/enrich')) {
+        return new Response(JSON.stringify({ updated: [], remaining: 0 }), { status: 200 });
+      }
+      if (url.includes('/api/restaurants/menu')) {
+        return new Response(JSON.stringify({ items: [], source: 'none', menuUrl: null, cuisine: null, cached: false }), {
+          status: 200,
+        });
+      }
+      if (url.includes('/api/nearby')) {
+        return new Response(
+          JSON.stringify({ currentArea: 'East Village', loggedNearby: [], externalNearby: [], source: 'local-only' }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/api/restaurants')) {
+        return new Response(
+          JSON.stringify({
+            restaurants: [raku, unplacedBucket],
+            areas: [{ area: 'East Village', restaurantCount: 1, dishCount: 0 }],
+            totalRestaurants: 1,
+            totalDishes: 1,
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/api/dishes/d-unplaced-1') && init?.method === 'PATCH') {
+        movePatchBody = JSON.parse(String(init.body)) as Record<string, unknown>;
+        return new Response(
+          JSON.stringify({
+            dish: {
+              ...unplacedBucket.dishes[0],
+              restaurantId: 'r-1',
+              updatedAt: 3000,
+            },
+            restaurant: {
+              id: raku.id,
+              name: raku.name,
+              area: raku.area,
+              address: raku.address,
+              lat: raku.lat,
+              lng: raku.lng,
+              externalPlaceId: raku.externalPlaceId,
+              createdAt: raku.createdAt,
+              updatedAt: 3000,
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ error: 'Not found' }), { status: 404 });
+    });
+
+    const user = userEvent.setup();
+    render(<DishbookApp />);
+
+    // Unplaced tray appears above the restaurant list without inflating the restaurant count.
+    const trayButton = await screen.findByRole('button', { name: /Needs a place/i });
+    expect(trayButton).toBeInTheDocument();
+
+    // Open Needs a place, tap the unplaced dish, assign it to Raku, and save.
+    await user.click(trayButton);
+    await user.click(await screen.findByText('Mystery Ramen'));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText('Assign a restaurant'), 'Raku');
+    await user.click(await within(dialog).findByText('Raku'));
+    await user.click(within(dialog).getByRole('button', { name: 'Save to Raku' }));
+
+    await waitFor(() => expect(movePatchBody).toMatchObject({ restaurantId: 'r-1' }));
+
+    // Moving the last unplaced dish automatically closes the empty bucket and removes the tray.
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: /Needs a place/i })).not.toBeInTheDocument();
+    });
+    expect(screen.queryByRole('button', { name: 'Back to restaurants' })).not.toBeInTheDocument();
+  });
+
+  it('re-runs location and rating enrichment on reconnect and displays updated Google and Yelp scores', async () => {
+    let enrichCalls = 0;
+    const placeMissingMetadata = {
+      id: 'r-offline-1',
+      name: 'Noodle House',
+      area: 'Unknown',
+      address: null,
+      lat: null,
+      lng: null,
+      externalPlaceId: null,
+      googleRating: null,
+      googleReviewCount: null,
+      googleUrl: null,
+      yelpRating: null,
+      yelpReviewCount: null,
+      yelpUrl: null,
+      createdAt: 1000,
+      updatedAt: 2000,
+      dishCount: 1,
+      avgRating: 5,
+      topRating: 5,
+      lastEatenAt: 2000,
+      dishes: [
+        {
+          id: 'd-off-1',
+          restaurantId: 'r-offline-1',
+          name: 'Beef Noodle',
+          rating: 5,
+          notes: null,
+          photoUrl: null,
+          loggedBy: null,
+          eatenAt: 2000,
+          createdAt: 2000,
+          updatedAt: 2000,
+        },
+      ],
+    };
+
+    let online = false;
+    vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => online);
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/api/auth/session')) {
+        return new Response(JSON.stringify({ authenticated: true, configured: true }), { status: 200 });
+      }
+      if (url.endsWith('/api/restaurants')) {
+        return new Response(
+          JSON.stringify({
+            restaurants: [placeMissingMetadata],
+            areas: [{ area: 'Unknown', restaurantCount: 1, dishCount: 1 }],
+            totalRestaurants: 1,
+            totalDishes: 1,
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/api/restaurants/enrich')) {
+        enrichCalls += 1;
+        return new Response(
+          JSON.stringify({
+            updated: [
+              {
+                id: 'r-offline-1',
+                area: 'Chinatown',
+                lat: 40.7158,
+                lng: -73.997,
+                address: '12 Pell St',
+                googleRating: 4.8,
+                googleReviewCount: 640,
+                googleUrl: 'https://maps.google.com/?q=Noodle+House',
+                yelpRating: 4.4,
+                yelpReviewCount: 310,
+                yelpUrl: 'https://www.yelp.com/biz/noodle-house',
+              },
+            ],
+            remaining: 0,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ error: 'Not found' }), { status: 404 });
+    });
+
+    render(<DishbookApp />);
+    expect(await screen.findByText('Noodle House')).toBeInTheDocument();
+    expect(enrichCalls).toBe(0);
+
+    // Simulate reconnecting: online event triggers background enrichment to backfill area + ratings.
+    act(() => {
+      online = true;
+      window.dispatchEvent(new Event('online'));
+    });
+
+    expect(await screen.findByText('Google 4.8', {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.getByText('Yelp 4.4')).toBeInTheDocument();
+    expect(screen.getByText('Chinatown')).toBeInTheDocument();
+    expect(enrichCalls).toBeGreaterThanOrEqual(1);
   });
 });

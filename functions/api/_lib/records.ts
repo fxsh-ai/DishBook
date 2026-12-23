@@ -194,3 +194,48 @@ export async function findOrCreateRestaurant(
   };
   return { restaurant: inserted, created: true };
 }
+
+export const UNPLACED_RESTAURANT_ID = '__unplaced__';
+export const UNPLACED_RESTAURANT_NAME = 'Needs a place';
+export const UNPLACED_RESTAURANT_AREA = 'Unplaced';
+
+export async function ensureUnplacedRestaurant(env: Env, now = Date.now()): Promise<RestaurantRow> {
+  const existing = await env.DB.prepare('SELECT * FROM restaurants WHERE id = ?')
+    .bind(UNPLACED_RESTAURANT_ID)
+    .first<RestaurantRow>();
+  if (existing) return existing;
+
+  const normalized = normalizeRestaurantName(UNPLACED_RESTAURANT_NAME);
+  await env.DB.prepare(
+    `INSERT INTO restaurants (
+      id, name, normalized_name, area, address, lat, lng, external_place_id, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  )
+    .bind(
+      UNPLACED_RESTAURANT_ID,
+      UNPLACED_RESTAURANT_NAME,
+      normalized,
+      UNPLACED_RESTAURANT_AREA,
+      null,
+      null,
+      null,
+      UNPLACED_RESTAURANT_ID,
+      now,
+      now,
+    )
+    .run();
+
+  return {
+    id: UNPLACED_RESTAURANT_ID,
+    name: UNPLACED_RESTAURANT_NAME,
+    normalized_name: normalized,
+    area: UNPLACED_RESTAURANT_AREA,
+    address: null,
+    lat: null,
+    lng: null,
+    external_place_id: UNPLACED_RESTAURANT_ID,
+    created_at: now,
+    updated_at: now,
+  };
+}
+

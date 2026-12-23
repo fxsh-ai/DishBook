@@ -132,6 +132,13 @@ export function createDish(payload: CreateDishPayload): Promise<{ dish: Dish; re
 }
 
 export interface UpdateDishPayload {
+  restaurantId?: string;
+  restaurantName?: string;
+  restaurantArea?: string;
+  restaurantAddress?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+  externalPlaceId?: string | null;
   name?: string;
   rating?: number | null;
   notes?: string | null;
@@ -140,9 +147,16 @@ export interface UpdateDishPayload {
   removePhoto?: boolean;
 }
 
-export function updateDish(id: string, payload: UpdateDishPayload): Promise<{ dish: Dish }> {
+export function updateDish(id: string, payload: UpdateDishPayload): Promise<{ dish: Dish; restaurant?: Restaurant }> {
   if (payload.photo) {
     const form = new FormData();
+    if (payload.restaurantId !== undefined) form.set('restaurantId', payload.restaurantId);
+    if (payload.restaurantName !== undefined) form.set('restaurantName', payload.restaurantName);
+    if (payload.restaurantArea !== undefined) form.set('restaurantArea', payload.restaurantArea);
+    if (payload.restaurantAddress !== undefined) form.set('restaurantAddress', payload.restaurantAddress ?? '');
+    if (typeof payload.lat === 'number') form.set('lat', String(payload.lat));
+    if (typeof payload.lng === 'number') form.set('lng', String(payload.lng));
+    if (payload.externalPlaceId !== undefined) form.set('externalPlaceId', payload.externalPlaceId ?? '');
     if (payload.name !== undefined) form.set('name', payload.name);
     if (payload.rating !== undefined) form.set('rating', payload.rating === null ? '' : String(payload.rating));
     if (payload.notes !== undefined) form.set('notes', payload.notes ?? '');
@@ -179,6 +193,7 @@ export function deleteRestaurant(id: string): Promise<{ deleted: boolean; id: st
 
 export interface EnrichedRestaurantPatch {
   id: string;
+  area?: string;
   lat: number | null;
   lng: number | null;
   address: string | null;
@@ -218,3 +233,29 @@ export function enrichRestaurantsBatch(): Promise<{
 }> {
   return requestJson('/api/restaurants/enrich', { method: 'POST' });
 }
+
+export interface RestaurantMenuResponse {
+  items: string[];
+  source: 'menu' | 'cuisine' | 'none';
+  cuisine?: string | null;
+  menuUrl?: string | null;
+}
+
+export function fetchRestaurantMenu(params: {
+  restaurantId?: string;
+  name: string;
+  area?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+}): Promise<RestaurantMenuResponse> {
+  const search = new URLSearchParams();
+  if (params.restaurantId) search.set('restaurantId', params.restaurantId);
+  search.set('name', params.name.trim());
+  if (params.area) search.set('area', params.area.trim());
+  if (typeof params.lat === 'number' && typeof params.lng === 'number') {
+    search.set('lat', String(params.lat));
+    search.set('lng', String(params.lng));
+  }
+  return requestJson(`/api/restaurants/menu?${search.toString()}`);
+}
+

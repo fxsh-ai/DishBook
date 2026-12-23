@@ -24,6 +24,7 @@ export type OutboxItem =
       createdAt: number;
       dishId: string;
       restaurantId: string;
+      tempTargetRestaurantId?: string | null;
       payload: Omit<UpdateDishPayload, 'photo'>;
       photoBlob: Blob | null;
     }
@@ -47,6 +48,13 @@ export type OutboxItem =
       createdAt: number;
       restaurantId: string;
     };
+
+export interface DishGeoHint {
+  lat: number;
+  lng: number;
+}
+
+const GEO_HINTS_KEY = 'dishGeoHints';
 
 let dbPromise: Promise<IDBDatabase | null> | null = null;
 
@@ -179,3 +187,55 @@ export async function removeOutboxItem(id: string): Promise<void> {
     // Ignore storage errors.
   }
 }
+
+function readLocalGeoHints(): Record<string, DishGeoHint> {
+  try {
+    const raw = window.localStorage.getItem(`dishbook.${GEO_HINTS_KEY}`);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, DishGeoHint>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalGeoHints(map: Record<string, DishGeoHint>): void {
+  try {
+    window.localStorage.setItem(`dishbook.${GEO_HINTS_KEY}`, JSON.stringify(map));
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+export async function saveDishGeoHint(dishId: string, coords: DishGeoHint): Promise<void> {
+  const current = (await kvGet<Record<string, DishGeoHint>>(GEO_HINTS_KEY)) ?? readLocalGeoHints();
+  const next = { ...current, [dishId]: coords };
+  writeLocalGeoHints(next);
+  await kvSet(GEO_HINTS_KEY, next);
+}
+
+export async function loadDishGeoHint(dishId: string): Promise<DishGeoHint | null> {
+  const map = (await kvGet<Record<string, DishGeoHint>>(GEO_HINTS_KEY)) ?? readLocalGeoHints();
+  return map[dishId] ?? null;
+}
+
+export async function remapDishGeoHint(oldDishId: string, newDishId: string): Promise<void> {
+  if (oldDishId === newDishId) return;
+  const current = (await kvGet<Record<string, DishGeoHint>>(GEO_HINTS_KEY)) ?? readLocalGeoHints();
+  const hint = current[oldDishId];
+  if (!hint) return;
+  const next = { ...current, [newDishId]: hint };
+  delete next[oldDishId];
+  writeLocalGeoHints(next);
+  await kvSet(GEO_HINTS_KEY, next);
+}
+
+export async function removeDishGeoHint(dishId: string): Promise<void> {
+  const current = (await kvGet<Record<string, DishGeoHint>>(GEO_HINTS_KEY)) ?? readLocalGeoHints();
+  if (!(dishId in current)) return;
+  const next = { ...current };
+  delete next[dishId];
+  writeLocalGeoHints(next);
+  await kvSet(GEO_HINTS_KEY, next);
+}
+

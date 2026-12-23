@@ -186,6 +186,41 @@ describe('rankPlaceSuggestions', () => {
     });
     expect(result).toEqual([]);
   });
+
+  it('falls back to wider nearby restaurants up to 2.5km when nothing is within 500m', () => {
+    const result = rankPlaceSuggestions({
+      query: '',
+      user: HOME,
+      nearby: {
+        currentArea: 'Paramus',
+        loggedNearby: [],
+        externalNearby: [external('b', 'Highway Diner', 1400), external('a', 'Plaza Ramen', 800)],
+        source: 'osm',
+      },
+      textMatches: [],
+      restaurants: [],
+    });
+    expect(result.map((s) => s.target.name)).toEqual(['Plaza Ramen', 'Highway Diner']);
+  });
+
+  it('matches nearby map places as well as logged places when typing and excludes the unplaced bucket', () => {
+    const unplaced = restaurant('__unplaced__', 'Needs a place', 'Unplaced', null, null);
+    const visited = restaurant('r-1', 'Ramen Azuma', 'Paramus', HOME.lat + 30 * M11, HOME.lng);
+    const result = rankPlaceSuggestions({
+      query: 'ram',
+      user: HOME,
+      nearby: {
+        currentArea: 'Paramus',
+        loggedNearby: [],
+        externalNearby: [external('n1', 'Ramen Factory', 220)],
+        source: 'osm',
+      },
+      textMatches: [],
+      restaurants: [unplaced, visited],
+    });
+    expect(result.map((s) => s.target.name)).toEqual(['Ramen Factory', 'Ramen Azuma']);
+    expect(result.some((s) => s.target.id === '__unplaced__')).toBe(false);
+  });
 });
 
 describe('pickObviousPlace', () => {

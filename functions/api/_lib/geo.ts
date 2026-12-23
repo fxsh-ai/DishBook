@@ -225,67 +225,209 @@ interface PhotonFeature {
   };
 }
 
+const FOOD_OSM_TAGS = [
+  'amenity:restaurant',
+  'amenity:cafe',
+  'amenity:fast_food',
+  'amenity:bakery',
+  'amenity:bar',
+  'amenity:pub',
+  'amenity:ice_cream',
+  'amenity:food_court',
+] as const;
+
+const ADMIN_OSM_VALUES = new Set([
+  'country',
+  'state',
+  'county',
+  'city',
+  'town',
+  'village',
+  'municipality',
+  'administrative',
+  'residential',
+  'motorway',
+  'trunk',
+  'primary',
+  'secondary',
+  'tertiary',
+]);
+
+async function searchTextWithGooglePlaces(
+  query: string,
+  lat: number | null,
+  lng: number | null,
+  apiKey: string,
+  fetchImpl: typeof fetch,
+): Promise<ExternalNearbyPlace[]> {
+  const body: Record<string, unknown> = {
+    textQuery: query,
+    includedType: 'restaurant',
+    maxResultCount: 8,
+  };
+  if (lat !== null && lng !== null && Number.isFinite(lat) && Number.isFinite(lng)) {
+    body.locationBias = {
+      circle: {
+        center: { latitude: lat, longitude: lng },
+        radius: 25_000,
+      },
+    };
+  }
+  try {
+    const res = await fetchImpl('https://places.googleapis.com/v1/places:searchText', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Goog-Api-Key': apiKey,
+        'X-Goog-FieldMask':
+          'places.id,places.displayName,places.formattedAddress,places.location,places.addressComponents',
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      places?: Array<{
+        id?: string;
+        displayName?: { text?: string };
+        formattedAddress?: string;
+        location?: { latitude?: number; longitude?: number };
+        addressComponents?: Array<{ longText?: string; types?: string[] }>;
+      }>;
+    };
+    const out: ExternalNearbyPlace[] = [];
+    for (const item of data.places ?? []) {
+      const name = item.displayName?.text?.trim();
+      const pLat = item.location?.latitude;
+      const pLng = item.location?.longitude;
+      if (!name || typeof pLat !== 'number' || typeof pLng !== 'number') continue;
+      const components = item.addressComponents ?? [];
+      const pickType = (target: string) =>
+        components.find((c) => c.types?.includes(target))?.longText?.trim();
+      const area =
+        pickType('locality') || pickType('sublocality_level_1') || pickType('neighborhood') || 'Nearby';
+      out.push({
+        externalPlaceId: `google:${item.id ?? `${pLat},${pLng}`}`,
+        name,
+        area,
+        address: item.formattedAddress?.trim() || null,
+        lat: pLat,
+        lng: pLng,
+        distanceMeters: lat !== null && lng !== null ? haversineMeters(lat, lng, pLat, pLng) : 0,
+      });
+    }
+    if (lat !== null && lng !== null) {
+      out.sort((a, b) => a.distanceMeters - b.distanceMeters);
+    }
+    return out.slice(0, 8);
+  } catch {
+    return [];
+  }
+}
+
+function mapPhotonFeatures(
+  features: PhotonFeature[],
+  lat: number | null,
+  lng: number | null,
+  seen: Set<string>,
+  skipAdmin: boolean,
+): ExternalNearbyPlace[] {
+  const out: ExternalNearbyPlace[] = [];
+  for (const f of features) {
+    const p = f.properties;
+    const coords = f.geometry?.coordinates;
+    const name = p?.name?.trim();
+    if (!name || !coords || coords.length < 2) continue;
+    if (skipAdmin && p?.osm_value && ADMIN_OSM_VALUES.has(p.osm_value)) continue;
+    const [pLng, pLat] = coords;
+    if (typeof pLat !== 'number' || typeof pLng !== 'number') continue;
+
+    const area = p?.city || p?.town || p?.village || p?.locality || p?.district || 'Nearby';
+    const dedupeKey = `${normalizeRestaurantName(name)}|${area.toLowerCase()}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+
+    const street = [p?.housenumber, p?.street].filter(Boolean).join(' ').trim();
+    const address = street && area ? `${street}, ${area}` : street || null;
+    const dist = lat !== null && lng !== null ? haversineMeters(lat, lng, pLat, pLng) : 0;
+
+    out.push({
+      externalPlaceId: `osm:${p?.osm_type ?? 'N'}/${p?.osm_id ?? `${pLat},${pLng}`}`,
+      name,
+      area,
+      address,
+      lat: pLat,
+      lng: pLng,
+      distanceMeters: dist,
+    });
+  }
+  return out;
+}
+
+async function queryPhoton(
+  query: string,
+  lat: number | null,
+  lng: number | null,
+  foodOnly: boolean,
+  fetchImpl: typeof fetch,
+): Promise<PhotonFeature[]> {
+  const params = new URLSearchParams({ q: query, limit: '10', lang: 'en' });
+  if (lat !== null && lng !== null && Number.isFinite(lat) && Number.isFinite(lng)) {
+    params.set('lat', lat.toFixed(5));
+    params.set('lon', lng.toFixed(5));
+    params.set('location_bias_scale', '0.5');
+  }
+  if (foodOnly) {
+    for (const tag of FOOD_OSM_TAGS) {
+      params.append('osm_tag', tag);
+    }
+  }
+  const res = await fetchImpl(`https://photon.komoot.io/api/?${params.toString()}`, {
+    headers: { 'User-Agent': 'DishbookFamilyPWA/1.0 (personal family food log)' },
+    signal: AbortSignal.timeout(4500),
+  });
+  if (!res.ok) return [];
+  const data = (await res.json()) as { features?: PhotonFeature[] };
+  return data.features ?? [];
+}
+
 /**
- * Fast, free OpenStreetMap restaurant autocomplete via Photon (biased to user's GPS when available).
+ * Location-biased restaurant text autocomplete. Uses Google Places when configured,
+ * otherwise food-filtered OpenStreetMap Photon with a general fallback.
  */
 export async function searchExternalPlacesByText(
   query: string,
   lat: number | null,
   lng: number | null,
-  fetchImpl: typeof fetch = fetch,
+  envOrFetch?: Env | typeof fetch,
+  fetchImplArg?: typeof fetch,
 ): Promise<ExternalNearbyPlace[]> {
   const clean = query.trim();
   if (clean.length < 2) return [];
 
-  const params = new URLSearchParams({ q: clean, limit: '8', lang: 'en' });
-  if (lat !== null && lng !== null && Number.isFinite(lat) && Number.isFinite(lng)) {
-    params.set('lat', lat.toFixed(5));
-    params.set('lon', lng.toFixed(5));
+  const env = typeof envOrFetch === 'function' ? undefined : envOrFetch;
+  const fetchImpl = typeof envOrFetch === 'function' ? envOrFetch : (fetchImplArg ?? fetch);
+
+  const googleKey = env?.GOOGLE_PLACES_API_KEY?.trim();
+  if (googleKey) {
+    const googleHits = await searchTextWithGooglePlaces(clean, lat, lng, googleKey, fetchImpl);
+    if (googleHits.length > 0) return googleHits;
   }
 
   try {
-    const res = await fetchImpl(`https://photon.komoot.io/api/?${params.toString()}`, {
-      headers: { 'User-Agent': 'DishbookFamilyPWA/1.0 (personal family food log)' },
-      signal: AbortSignal.timeout(4500),
-    });
-    if (!res.ok) return [];
-    const data = (await res.json()) as { features?: PhotonFeature[] };
     const seen = new Set<string>();
-    const out: ExternalNearbyPlace[] = [];
+    const foodFeatures = await queryPhoton(clean, lat, lng, true, fetchImpl);
+    const out = mapPhotonFeatures(foodFeatures, lat, lng, seen, false);
 
-    for (const f of data.features ?? []) {
-      const p = f.properties;
-      const coords = f.geometry?.coordinates;
-      const name = p?.name?.trim();
-      if (!name || !coords || coords.length < 2) continue;
-      const [pLng, pLat] = coords;
-      if (typeof pLat !== 'number' || typeof pLng !== 'number') continue;
-
-      const area = p?.city || p?.town || p?.village || p?.locality || p?.district || 'Nearby';
-      const dedupeKey = `${normalizeRestaurantName(name)}|${area.toLowerCase()}`;
-      if (seen.has(dedupeKey)) continue;
-      seen.add(dedupeKey);
-
-      const street = [p?.housenumber, p?.street].filter(Boolean).join(' ').trim();
-      const address = street && area ? `${street}, ${area}` : street || null;
-      const dist =
-        lat !== null && lng !== null ? haversineMeters(lat, lng, pLat, pLng) : 0;
-
-      out.push({
-        externalPlaceId: `osm:${p?.osm_type ?? 'N'}/${p?.osm_id ?? `${pLat},${pLng}`}`,
-        name,
-        area,
-        address,
-        lat: pLat,
-        lng: pLng,
-        distanceMeters: dist,
-      });
+    if (out.length < 3) {
+      const broadFeatures = await queryPhoton(clean, lat, lng, false, fetchImpl);
+      out.push(...mapPhotonFeatures(broadFeatures, lat, lng, seen, true));
     }
 
     if (lat !== null && lng !== null) {
       out.sort((a, b) => a.distanceMeters - b.distanceMeters);
     }
-    return out.slice(0, 6);
+    return out.slice(0, 8);
   } catch {
     return [];
   }

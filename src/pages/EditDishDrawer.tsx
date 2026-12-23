@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Button } from '../components/common/Button';
 import { CloseButton } from '../components/common/CloseButton';
+import { ListGroup, ListRow } from '../components/common/ListGroup';
 import { TextField } from '../components/common/TextField';
 import { Banner } from '../components/display/Banner';
 import { Field } from '../components/forms/Field';
 import { HoldToConfirm } from '../components/gestures/HoldToConfirm';
 import { Drawer } from '../components/overlays/Drawer';
 import { useToast } from '../components/overlays/Toast';
-import { ApiError, updateDish } from '../domain/api';
+import { ApiError, updateDish, type UpdateDishPayload } from '../domain/api';
 import {
   averageEaterRatings,
   formatEaters,
@@ -15,9 +16,13 @@ import {
   parseEaters,
   type EaterRatings,
 } from '../domain/family';
+import { loadDishGeoHint } from '../domain/offlineStore';
 import { compressDishPhoto } from '../domain/photoTools';
-import type { Dish } from '../domain/types';
-import { Camera, Trash } from '../icons';
+import type { SelectedRestaurantTarget } from '../domain/placeSuggestions';
+import { isUnplacedRestaurant, type Dish, type RestaurantWithDishes } from '../domain/types';
+import { Camera, MapPin, Trash } from '../icons';
+import { DishNameAutocomplete } from './DishNameAutocomplete';
+import { PlacePickerSection } from './PlacePickerSection';
 import { useDeleteDish } from './useDeleteDish';
 import { RatingPicker } from './RatingPicker';
 import type { BackgroundUpdateDishJob } from './useBackgroundSaves';
@@ -27,6 +32,10 @@ import { WhoAtePicker } from './WhoAtePicker';
 export interface EditDishDrawerProps {
   dish: Dish | null;
   restaurantName: string;
+  restaurant?: RestaurantWithDishes | null;
+  restaurants?: RestaurantWithDishes[];
+  userCoords?: { lat: number; lng: number } | null;
+  isOnline?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onUpdated: () => void;
@@ -37,6 +46,10 @@ export interface EditDishDrawerProps {
 export function EditDishDrawer({
   dish,
   restaurantName,
+  restaurant = null,
+  restaurants = [],
+  userCoords = null,
+  isOnline = true,
   open,
   onOpenChange,
   onUpdated,
@@ -58,6 +71,9 @@ export function EditDishDrawer({
 
   const [cachedDish, setCachedDish] = useState<Dish | null>(dish);
   const activeDish = dish ?? cachedDish;
+  const isUnplacedDish = Boolean(
+    activeDish && isUnplacedRestaurant({ id: activeDish.restaurantId, externalPlaceId: null }),
+  );
 
   const [name, setName] = useState('');
   const [rating, setRating] = useState<1 | 2 | 3 | 4 | 5 | null>(null);
@@ -70,6 +86,12 @@ export function EditDishDrawer({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [pickedPlace, setPickedPlace] = useState<SelectedRestaurantTarget | null>(null);
+  const [pickingPlace, setPickingPlace] = useState(false);
+  const [placeQuery, setPlaceQuery] = useState('');
+  const [detectedArea, setDetectedArea] = useState<string | null>(null);
+  const [savedGeoHint, setSavedGeoHint] = useState<{ lat: number; lng: number } | null>(null);
+
   useEffect(() => {
     return () => {
       if (newPreviewUrl) URL.revokeObjectURL(newPreviewUrl);
@@ -77,25 +99,52 @@ export function EditDishDrawer({
   }, [newPreviewUrl]);
 
   useEffect(() => {
-    if (dish && open) {
-      skipAutoSaveRef.current = false;
-      setCachedDish(dish);
-      setName(dish.name);
-      setRating(
-        dish.rating === null ? null : ((Math.min(5, Math.max(1, dish.rating)) as 1 | 2 | 3 | 4 | 5) || 4),
-      );
-      setNotes(dish.notes ?? '');
-      setEaters(parseEaters(dish.loggedBy));
-      setEaterRatings(parseEaterRatings(dish.loggedBy));
-      photoCompressionRef.current = null;
-      setNewPhotoBlob(null);
-      setNewPreviewUrl(null);
-      setRemovePhoto(false);
-      setError(null);
-    }
+    if (!dish || !open) return;
+    skipAutoSaveRef.current = false;
+    setCachedDish(dish);
+    setName(dish.name);
+    setRating(
+      dish.rating === null ? null : ((Math.min(5, Math.max(1, dish.rating)) as 1 | 2 | 3 | 4 | 5) || 4),
+    );
+    setNotes(dish.notes ?? '');
+    setEaters(parseEaters(dish.loggedBy));
+    setEaterRatings(parseEaterRatings(dish.loggedBy));
+    photoCompressionRef.current = null;
+    setNewPhotoBlob(null);
+    setNewPreviewUrl(null);
+    setRemovePhoto(false);
+    setError(null);
+    setPickedPlace(null);
+    setPlaceQuery('');
+    setDetectedArea(null);
+    setSavedGeoHint(null);
+    setPickingPlace(isUnplacedRestaurant({ id: dish.restaurantId, externalPlaceId: null }));
+
+    let cancelled = false;
+    void loadDishGeoHint(dish.id).then((hint) => {
+      if (!cancelled && hint) setSavedGeoHint(hint);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [dish, open]);
 
+  const realRestaurants = useMemo(
+    () => restaurants.filter((r) => !isUnplacedRestaurant(r)),
+    [restaurants],
+  );
   const displayedPhoto = removePhoto ? null : (newPreviewUrl ?? activeDish?.photoUrl ?? null);
+  const typedPlaceName = placeQuery.trim();
+  const resolvedMoveTarget: SelectedRestaurantTarget | null =
+    pickedPlace ??
+    (pickingPlace && typedPlaceName
+      ? {
+          name: typedPlaceName,
+          area: detectedArea ?? realRestaurants[0]?.area ?? 'Unknown',
+          lat: savedGeoHint?.lat ?? userCoords?.lat ?? null,
+          lng: savedGeoHint?.lng ?? userCoords?.lng ?? null,
+        }
+      : null);
 
   function handleEatersChange(nextEaters: string[]) {
     const prevAvg = averageEaterRatings(eaters, eaterRatings);
@@ -129,27 +178,46 @@ export function EditDishDrawer({
     setRemovePhoto(false);
     setNewPhotoBlob(null);
     setNewPreviewUrl(URL.createObjectURL(file));
-    const compression = compressDishPhoto(file).then(({ blob }) => {
+    const compression = compressDishPhoto(file).then(({ blob, gps }) => {
       if (photoCompressionRef.current === compression) {
         setNewPhotoBlob(blob);
       }
+      if (gps && !savedGeoHint) setSavedGeoHint(gps);
       return blob;
     });
     photoCompressionRef.current = compression;
   }
 
-  async function handleSave(autoSaved = false) {
-    if (!activeDish || saving) return;
-    const hasNewPhoto = Boolean(newPhotoBlob || photoCompressionRef.current);
-    const photoPromise = newPhotoBlob ? Promise.resolve(newPhotoBlob) : photoCompressionRef.current;
+  function buildPayload(hasNewPhoto: boolean): Omit<UpdateDishPayload, 'photo'> {
     const effectiveRating = rating ?? averageEaterRatings(eaters, eaterRatings);
-    const payload = {
+    const base: Omit<UpdateDishPayload, 'photo'> = {
       name: name.trim(),
       rating: effectiveRating,
       notes: notes.trim() || null,
       loggedBy: formatEaters(eaters, eaterRatings),
       removePhoto: removePhoto && !hasNewPhoto,
     };
+
+    if (resolvedMoveTarget && activeDish && resolvedMoveTarget.id !== activeDish.restaurantId) {
+      if (resolvedMoveTarget.id) {
+        base.restaurantId = resolvedMoveTarget.id;
+      } else {
+        base.restaurantName = resolvedMoveTarget.name;
+        base.restaurantArea = resolvedMoveTarget.area;
+        base.restaurantAddress = resolvedMoveTarget.address;
+        base.lat = resolvedMoveTarget.lat;
+        base.lng = resolvedMoveTarget.lng;
+        base.externalPlaceId = resolvedMoveTarget.externalPlaceId;
+      }
+    }
+    return base;
+  }
+
+  async function handleSave(autoSaved = false) {
+    if (!activeDish || saving) return;
+    const hasNewPhoto = Boolean(newPhotoBlob || photoCompressionRef.current);
+    const photoPromise = newPhotoBlob ? Promise.resolve(newPhotoBlob) : photoCompressionRef.current;
+    const payload = buildPayload(hasNewPhoto);
 
     if (onEnqueueUpdate) {
       skipAutoSaveRef.current = true;
@@ -191,7 +259,9 @@ export function EditDishDrawer({
       parseEaters(activeDish.loggedBy),
       parseEaterRatings(activeDish.loggedBy),
     );
+    const moved = Boolean(resolvedMoveTarget && resolvedMoveTarget.id !== activeDish.restaurantId);
     const isDirty =
+      moved ||
       name.trim() !== activeDish.name ||
       effectiveRating !== activeDish.rating ||
       (notes.trim() || null) !== (activeDish.notes ?? null) ||
@@ -208,6 +278,27 @@ export function EditDishDrawer({
 
   closeRequestRef.current = handleDismiss;
 
+  const menuTarget =
+    pickedPlace ??
+    (restaurant && !isUnplacedRestaurant(restaurant)
+      ? {
+          id: restaurant.id,
+          name: restaurant.name,
+          area: restaurant.area,
+          lat: restaurant.lat,
+          lng: restaurant.lng,
+          externalPlaceId: restaurant.externalPlaceId,
+        }
+      : null);
+
+  const menuRestaurant = useMemo(() => {
+    if (pickedPlace?.id) return realRestaurants.find((r) => r.id === pickedPlace.id) ?? null;
+    if (restaurant && !isUnplacedRestaurant(restaurant)) return restaurant;
+    return null;
+  }, [pickedPlace?.id, realRestaurants, restaurant]);
+
+  const showPlaceRow = restaurants.length > 0 || isUnplacedDish;
+
   return (
     <>
       <Drawer.Root
@@ -219,12 +310,52 @@ export function EditDishDrawer({
       >
         <Drawer.Content>
           <Drawer.Header action={<CloseButton onClick={handleDismiss} ariaLabel="Close edit dish" />}>
-            <Drawer.Title>{restaurantName}</Drawer.Title>
+            <Drawer.Title>{pickedPlace ? pickedPlace.name : restaurantName}</Drawer.Title>
           </Drawer.Header>
 
           <Drawer.Body>
             <div className="dl-log-form" ref={formRef}>
               {error && <Banner tone="danger">{error}</Banner>}
+
+              {showPlaceRow && (
+                pickingPlace ? (
+                  <PlacePickerSection
+                    active={open && pickingPlace}
+                    query={placeQuery}
+                    onQueryChange={setPlaceQuery}
+                    restaurants={realRestaurants}
+                    initialCoords={userCoords}
+                    photoGps={savedGeoHint}
+                    autoPick={false}
+                    isOnline={isOnline}
+                    searchLabel={isUnplacedDish ? 'Assign a restaurant' : 'Move to restaurant'}
+                    onSelect={(target) => {
+                      setPickedPlace(target);
+                      setPickingPlace(false);
+                      setPlaceQuery('');
+                    }}
+                    onAreaResolved={setDetectedArea}
+                  />
+                ) : (
+                  <ListGroup>
+                    <ListRow
+                      title={pickedPlace ? pickedPlace.name : restaurantName}
+                      meta={pickedPlace ? pickedPlace.area : restaurant?.area}
+                      icon={<MapPin size={18} weight="fill" />}
+                      end={
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={saving}
+                          onClick={() => setPickingPlace(true)}
+                        >
+                          {isUnplacedDish ? 'Set place' : 'Move'}
+                        </Button>
+                      }
+                    />
+                  </ListGroup>
+                )
+              )}
 
               <input
                 ref={fileRef}
@@ -273,11 +404,15 @@ export function EditDishDrawer({
               <RatingPicker value={rating} onChange={setRating} disabled={saving} />
 
               <Field label="Dish name">
-                <TextField
+                <DishNameAutocomplete
                   placeholder="Name this dish"
+                  ariaLabel="Dish name"
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={setName}
+                  target={menuTarget}
+                  restaurant={menuRestaurant}
                   disabled={saving}
+                  isOnline={isOnline}
                 />
               </Field>
 
@@ -318,7 +453,7 @@ export function EditDishDrawer({
                   }}
                 />
                 <Button variant="primary" size="lg" loading={saving} onClick={() => void handleSave(false)}>
-                  Save changes
+                  {resolvedMoveTarget && isUnplacedDish ? `Save to ${resolvedMoveTarget.name}` : 'Save changes'}
                 </Button>
               </div>
             </div>
@@ -328,3 +463,4 @@ export function EditDishDrawer({
     </>
   );
 }
+
