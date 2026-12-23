@@ -88,17 +88,107 @@ export function familyList(added: readonly string[]): string[] {
   });
 }
 
-export function formatEaters(names: readonly string[]): string | null {
+export type EaterRatingValue = 1 | 2 | 3 | 4 | 5;
+export type EaterRatings = Record<string, EaterRatingValue>;
+
+export interface EaterEntry {
+  name: string;
+  rating: EaterRatingValue | null;
+}
+
+const EATER_RATING_RE = /^(.*?):\s*([1-5])$/;
+
+function sanitizeEaterName(name: string): string {
+  return name.replace(/[,:]/g, ' ').trim();
+}
+
+function toValidRating(raw: number | null | undefined): EaterRatingValue | null {
+  if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 1 || raw > 5) return null;
+  return raw as EaterRatingValue;
+}
+
+export function lookupEaterRating(
+  name: string,
+  ratings?: Readonly<Record<string, number | null | undefined>>,
+): EaterRatingValue | null {
+  if (!ratings) return null;
+  const direct = toValidRating(ratings[name]);
+  if (direct !== null) return direct;
+  const key = name.trim().toLowerCase();
+  if (!key) return null;
+  for (const [entryName, value] of Object.entries(ratings)) {
+    if (entryName.trim().toLowerCase() === key) {
+      return toValidRating(value);
+    }
+  }
+  return null;
+}
+
+export function parseEaterEntries(loggedBy: string | null | undefined): EaterEntry[] {
+  const entries: EaterEntry[] = [];
+  for (const rawItem of (loggedBy ?? '').split(',')) {
+    const trimmed = rawItem.trim();
+    if (!trimmed) continue;
+    const match = EATER_RATING_RE.exec(trimmed);
+    if (match) {
+      const name = (match[1] ?? '').trim();
+      const rating = toValidRating(Number(match[2]));
+      if (name) {
+        entries.push({ name, rating });
+        continue;
+      }
+    }
+    entries.push({ name: trimmed, rating: null });
+  }
+  return entries;
+}
+
+export function formatEaters(
+  names: readonly string[],
+  ratings?: Readonly<Record<string, number | null | undefined>>,
+): string | null {
   const joined = names
-    .map((n) => n.trim())
+    .map((raw) => {
+      const clean = sanitizeEaterName(raw);
+      if (!clean) return '';
+      const score = lookupEaterRating(clean, ratings);
+      return score !== null ? `${clean}:${score}` : clean;
+    })
     .filter(Boolean)
     .join(', ');
   return joined || null;
 }
 
 export function parseEaters(loggedBy: string | null | undefined): string[] {
-  return (loggedBy ?? '')
-    .split(',')
-    .map((n) => n.trim())
-    .filter(Boolean);
+  return parseEaterEntries(loggedBy).map((entry) => entry.name);
+}
+
+export function parseEaterRatings(loggedBy: string | null | undefined): EaterRatings {
+  const out: EaterRatings = {};
+  for (const entry of parseEaterEntries(loggedBy)) {
+    if (entry.rating !== null) {
+      out[entry.name] = entry.rating;
+    }
+  }
+  return out;
+}
+
+export function averageEaterRatings(
+  names: readonly string[],
+  ratings?: Readonly<Record<string, number | null | undefined>>,
+): EaterRatingValue | null {
+  if (!ratings || names.length === 0) return null;
+  let sum = 0;
+  let count = 0;
+  for (const raw of names) {
+    const clean = sanitizeEaterName(raw);
+    if (!clean) continue;
+    const score = lookupEaterRating(clean, ratings);
+    if (score !== null) {
+      sum += score;
+      count += 1;
+    }
+  }
+  if (count === 0) return null;
+  return Math.min(5, Math.max(1, Math.round(sum / count))) as EaterRatingValue;
 }

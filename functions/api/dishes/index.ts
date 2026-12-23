@@ -29,7 +29,7 @@ const createDishFieldsSchema = z
     name: z.string().trim().max(120).default(''),
     rating: z.number().int().min(1, 'Rating must be 1 to 5').max(5, 'Rating must be 1 to 5').nullable().default(null),
     notes: z.string().trim().max(500).optional().nullable(),
-    loggedBy: z.string().trim().max(120).optional().nullable(),
+    loggedBy: z.string().trim().max(240).optional().nullable(),
     eatenAt: z.number().int().positive().optional(),
   })
   .refine((v) => Boolean(v.restaurantId || v.restaurantName), {

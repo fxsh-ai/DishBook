@@ -7,7 +7,7 @@ import { Badge } from '../components/display/Badge';
 import { EmptyState } from '../components/display/EmptyState';
 import type { EnrichedRestaurantPatch } from '../domain/api';
 import { formatShortDate, getRatingDefinition, type Dish, type RestaurantWithDishes } from '../domain/types';
-import { parseEaters } from '../domain/family';
+import { parseEaterEntries } from '../domain/family';
 import { ForkKnife, MapPin, PencilSimple } from '../icons';
 import { EditDishDrawer } from './EditDishDrawer';
 import { EditRestaurantDrawer } from './EditRestaurantDrawer';
@@ -48,7 +48,7 @@ export function RestaurantDetailView({
 
   function renderDishRow(dish: Dish) {
     const def = dish.rating !== null ? getRatingDefinition(dish.rating) : null;
-    const eaters = parseEaters(dish.loggedBy);
+    const eaters = parseEaterEntries(dish.loggedBy);
     return (
       <PressableCard key={dish.id} className="dl-detail-dish-card" onClick={() => setEditingDish(dish)}>
         <div className="dl-detail-dish-photo">
@@ -70,11 +70,14 @@ export function RestaurantDetailView({
           {dish.notes && <p className="dl-detail-dish-notes">{dish.notes}</p>}
           <div className="dl-detail-dish-meta">
             <span className="dl-dish-sub">{formatShortDate(dish.eatenAt)}</span>
-            {eaters.map((person) => (
-              <Badge key={person} tone="neutral" variant="soft" className="dl-eater-pill">
-                {person}
-              </Badge>
-            ))}
+            {eaters.map((entry) => {
+              const entryTone = entry.rating !== null ? getRatingDefinition(entry.rating).tone : 'neutral';
+              return (
+                <Badge key={entry.name} tone={entryTone} variant="soft" className="dl-eater-pill">
+                  {entry.rating !== null ? `${entry.name} ${entry.rating}` : entry.name}
+                </Badge>
+              );
+            })}
           </div>
         </div>
       </PressableCard>

@@ -14,7 +14,7 @@ import { Drawer } from '../components/overlays/Drawer';
 import { useToast } from '../components/overlays/Toast';
 import { ApiError, createDish, fetchNearby } from '../domain/api';
 import { compressDishPhoto } from '../domain/photoTools';
-import { formatEaters } from '../domain/family';
+import { averageEaterRatings, formatEaters, type EaterRatings } from '../domain/family';
 import { pickObviousPlace, rankPlaceSuggestions, type SelectedRestaurantTarget } from '../domain/placeSuggestions';
 import {
   formatDistanceMeters,
@@ -97,6 +97,7 @@ export function QuickLogDrawer({
   const [notes, setNotes] = useState('');
   // Who ate carries over to the next dish: the same people are at the table.
   const [eaters, setEaters] = useState<string[]>([]);
+  const [eaterRatings, setEaterRatings] = useState<EaterRatings>({});
   const [error, setError] = useState<string | null>(null);
   // Set when Save was tapped with something missing, so the hint turns into a warning.
   const [nudged, setNudged] = useState(false);
@@ -230,11 +231,38 @@ export function QuickLogDrawer({
     setPreviewUrl(null);
     setDishName('');
     setRating(null);
+    setEaterRatings({});
     setNotes('');
     setError(null);
     setNudged(false);
     if (cameraInputRef.current) cameraInputRef.current.value = '';
     if (libraryInputRef.current) libraryInputRef.current.value = '';
+  }
+
+  function handleEatersChange(nextEaters: string[]) {
+    const prevAvg = averageEaterRatings(eaters, eaterRatings);
+    const nextKeys = new Set(nextEaters.map((n) => n.trim().toLowerCase()));
+    const pruned: EaterRatings = {};
+    for (const [k, v] of Object.entries(eaterRatings)) {
+      if (nextKeys.has(k.trim().toLowerCase())) {
+        pruned[k] = v;
+      }
+    }
+    const nextAvg = averageEaterRatings(nextEaters, pruned);
+    setEaters(nextEaters);
+    setEaterRatings(pruned);
+    if (prevAvg !== null && rating === prevAvg) {
+      setRating(nextAvg);
+    }
+  }
+
+  function handleEaterRatingsChange(nextRatings: EaterRatings) {
+    const prevAvg = averageEaterRatings(eaters, eaterRatings);
+    const nextAvg = averageEaterRatings(eaters, nextRatings);
+    setEaterRatings(nextRatings);
+    if (rating === null || (prevAvg !== null && rating === prevAvg)) {
+      setRating(nextAvg);
+    }
   }
 
   function handlePhotoChange(e: ChangeEvent<HTMLInputElement>) {
@@ -274,6 +302,7 @@ export function QuickLogDrawer({
     const trimmedName = dishName.trim();
     const hasPhoto = Boolean(photoBlob || previewUrl || photoCompressionRef.current);
     const photoPromise = photoBlob ? Promise.resolve(photoBlob) : photoCompressionRef.current;
+    const effectiveRating = rating ?? averageEaterRatings(eaters, eaterRatings);
 
     const job: BackgroundCreateDishJob = {
       payload: {
@@ -285,9 +314,9 @@ export function QuickLogDrawer({
         lng: createsPlace ? target.lng : undefined,
         externalPlaceId: createsPlace ? target.externalPlaceId : undefined,
         name: trimmedName,
-        rating,
+        rating: effectiveRating,
         notes: notes.trim() || null,
-        loggedBy: formatEaters(eaters),
+        loggedBy: formatEaters(eaters, eaterRatings),
       },
       photoPromise,
       hasPhoto,
@@ -351,7 +380,13 @@ export function QuickLogDrawer({
     }
     const target = selected ?? (typedName ? { name: typedName, area: newPlaceArea } : null);
     const hasDraftContent = Boolean(
-      photoBlob || previewUrl || photoCompressionRef.current || dishName.trim() || rating !== null || notes.trim(),
+      photoBlob ||
+        previewUrl ||
+        photoCompressionRef.current ||
+        dishName.trim() ||
+        rating !== null ||
+        Object.keys(eaterRatings).length > 0 ||
+        notes.trim(),
     );
     if (target && hasDraftContent) {
       handleSave(SaveMode.close, true);
@@ -514,7 +549,12 @@ export function QuickLogDrawer({
                   onChange={(e) => setDishName(e.target.value)}
                 />
 
-                <WhoAtePicker value={eaters} onChange={setEaters} />
+                <WhoAtePicker
+                  value={eaters}
+                  onChange={handleEatersChange}
+                  ratings={eaterRatings}
+                  onRatingsChange={handleEaterRatingsChange}
+                />
 
                 <TextField
                   multiline

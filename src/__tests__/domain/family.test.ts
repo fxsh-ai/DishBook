@@ -2,8 +2,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   GUEST_TTL_MS,
   addFamilyMember,
+  averageEaterRatings,
   familyList,
   formatEaters,
+  parseEaterEntries,
+  parseEaterRatings,
   parseEaters,
   readAddedFamily,
   removeFamilyMember,
@@ -43,5 +46,20 @@ describe('family list', () => {
     expect(formatEaters([])).toBeNull();
     expect(parseEaters('Diana, Grandma')).toEqual(['Diana', 'Grandma']);
     expect(parseEaters(null)).toEqual([]);
+  });
+
+  it('round-trips individual per-person sub-ratings and computes rounded average', () => {
+    const encoded = formatEaters(['Jonah', 'Diana', 'Elijah'], { jonah: 5, Diana: 3 });
+    expect(encoded).toBe('Jonah:5, Diana:3, Elijah');
+    expect(parseEaters(encoded)).toEqual(['Jonah', 'Diana', 'Elijah']);
+    expect(parseEaterEntries(encoded)).toEqual([
+      { name: 'Jonah', rating: 5 },
+      { name: 'Diana', rating: 3 },
+      { name: 'Elijah', rating: null },
+    ]);
+    expect(parseEaterRatings(encoded)).toEqual({ Jonah: 5, Diana: 3 });
+    expect(averageEaterRatings(['Jonah', 'Diana', 'Elijah'], { Jonah: 5, Diana: 3 })).toBe(4);
+    expect(averageEaterRatings(['Jonah', 'Diana'], { Jonah: 5, Diana: 4 })).toBe(5);
+    expect(averageEaterRatings(['Elijah'], { Jonah: 5 })).toBeNull();
   });
 });

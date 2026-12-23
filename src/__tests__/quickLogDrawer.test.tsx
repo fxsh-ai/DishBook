@@ -197,4 +197,48 @@ describe('QuickLogDrawer', () => {
       },
     });
   });
+
+  it('allows individuals to give different sub-ratings, derives the overall rating, and resets sub-ratings on Next dish', async () => {
+    const onEnqueueSave = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <Toast.Provider>
+        <QuickLogDrawer
+          open
+          onOpenChange={() => {}}
+          restaurants={[tavern]}
+          lockedRestaurant={tavern}
+          onDishSaved={() => {}}
+          onViewPlace={() => {}}
+          onEnqueueSave={onEnqueueSave}
+        />
+      </Toast.Provider>,
+    );
+
+    await user.type(screen.getByLabelText('Dish name'), 'Spicy Tuna');
+    await user.click(screen.getByRole('button', { name: 'Jonah' }));
+    await user.click(screen.getByRole('button', { name: 'Diana' }));
+    await user.click(screen.getByRole('button', { name: 'Rate Jonah 5 out of 5' }));
+    await user.click(screen.getByRole('button', { name: 'Rate Diana 3 out of 5' }));
+
+    // Overall rating reflects the rounded average of the individual ratings.
+    expect(screen.getByRole('button', { name: 'Rate 4 out of 5' })).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(screen.getByRole('button', { name: 'Next dish' }));
+
+    expect(onEnqueueSave).toHaveBeenCalledTimes(1);
+    expect(onEnqueueSave.mock.calls[0]?.[0].payload).toMatchObject({
+      restaurantId: tavern.id,
+      name: 'Spicy Tuna',
+      rating: 4,
+      loggedBy: 'Jonah:5, Diana:3',
+    });
+
+    // Eaters carry over to the next dish, while their individual sub-ratings reset cleanly.
+    expect(screen.getByRole('button', { name: 'Jonah' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Diana' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Rate Jonah 5 out of 5' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Rate Diana 3 out of 5' })).toHaveAttribute('aria-pressed', 'false');
+  });
 });

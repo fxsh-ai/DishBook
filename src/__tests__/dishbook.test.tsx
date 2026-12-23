@@ -389,10 +389,10 @@ describe('DishbookApp end-to-end UI flows', () => {
           id: 'd-1',
           restaurantId: 'r-map-1',
           name: 'Niku Udon',
-          rating: 5,
+          rating: 4,
           notes: 'Rich broth',
           photoUrl: null,
-          loggedBy: null,
+          loggedBy: 'Jonah:5, Diana:3, Elijah',
           eatenAt: 2000,
           createdAt: 2000,
           updatedAt: 2000,
@@ -439,5 +439,13 @@ describe('DishbookApp end-to-end UI flows', () => {
     expect(await screen.findByRole('button', { name: 'Back to restaurants' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Google 4\.7/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Yelp 4\.6/i })).toBeInTheDocument();
+    expect(screen.getByText('Jonah 5')).toBeInTheDocument();
+    expect(screen.getByText('Diana 3')).toBeInTheDocument();
+    expect(screen.getByText('Elijah')).toBeInTheDocument();
+
+    // Opening the dish populates individual sub-ratings in EditDishDrawer
+    await user.click(screen.getByText('Niku Udon'));
+    expect(await screen.findByRole('button', { name: 'Rate Jonah 5 out of 5' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Rate Diana 3 out of 5' })).toHaveAttribute('aria-pressed', 'true');
   });
 });

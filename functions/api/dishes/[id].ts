@@ -15,7 +15,7 @@ const patchDishSchema = z.object({
   name: z.string().trim().max(120).optional(),
   rating: z.number().int().min(1).max(5).nullable().optional(),
   notes: z.string().trim().max(500).nullable().optional(),
-  loggedBy: z.string().trim().max(120).nullable().optional(),
+  loggedBy: z.string().trim().max(240).nullable().optional(),
   removePhoto: z.boolean().optional(),
 });
 

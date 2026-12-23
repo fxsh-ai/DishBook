@@ -8,7 +8,13 @@ import { HoldToConfirm } from '../components/gestures/HoldToConfirm';
 import { Drawer } from '../components/overlays/Drawer';
 import { useToast } from '../components/overlays/Toast';
 import { ApiError, updateDish } from '../domain/api';
-import { formatEaters, parseEaters } from '../domain/family';
+import {
+  averageEaterRatings,
+  formatEaters,
+  parseEaterRatings,
+  parseEaters,
+  type EaterRatings,
+} from '../domain/family';
 import { compressDishPhoto } from '../domain/photoTools';
 import type { Dish } from '../domain/types';
 import { Camera, Trash } from '../icons';
@@ -57,6 +63,7 @@ export function EditDishDrawer({
   const [rating, setRating] = useState<1 | 2 | 3 | 4 | 5 | null>(null);
   const [notes, setNotes] = useState('');
   const [eaters, setEaters] = useState<string[]>([]);
+  const [eaterRatings, setEaterRatings] = useState<EaterRatings>({});
   const [newPhotoBlob, setNewPhotoBlob] = useState<Blob | null>(null);
   const [newPreviewUrl, setNewPreviewUrl] = useState<string | null>(null);
   const [removePhoto, setRemovePhoto] = useState(false);
@@ -79,6 +86,7 @@ export function EditDishDrawer({
       );
       setNotes(dish.notes ?? '');
       setEaters(parseEaters(dish.loggedBy));
+      setEaterRatings(parseEaterRatings(dish.loggedBy));
       photoCompressionRef.current = null;
       setNewPhotoBlob(null);
       setNewPreviewUrl(null);
@@ -88,6 +96,32 @@ export function EditDishDrawer({
   }, [dish, open]);
 
   const displayedPhoto = removePhoto ? null : (newPreviewUrl ?? activeDish?.photoUrl ?? null);
+
+  function handleEatersChange(nextEaters: string[]) {
+    const prevAvg = averageEaterRatings(eaters, eaterRatings);
+    const nextKeys = new Set(nextEaters.map((n) => n.trim().toLowerCase()));
+    const pruned: EaterRatings = {};
+    for (const [k, v] of Object.entries(eaterRatings)) {
+      if (nextKeys.has(k.trim().toLowerCase())) {
+        pruned[k] = v;
+      }
+    }
+    const nextAvg = averageEaterRatings(nextEaters, pruned);
+    setEaters(nextEaters);
+    setEaterRatings(pruned);
+    if (prevAvg !== null && rating === prevAvg) {
+      setRating(nextAvg);
+    }
+  }
+
+  function handleEaterRatingsChange(nextRatings: EaterRatings) {
+    const prevAvg = averageEaterRatings(eaters, eaterRatings);
+    const nextAvg = averageEaterRatings(eaters, nextRatings);
+    setEaterRatings(nextRatings);
+    if (rating === null || (prevAvg !== null && rating === prevAvg)) {
+      setRating(nextAvg);
+    }
+  }
 
   function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -108,11 +142,12 @@ export function EditDishDrawer({
     if (!activeDish || saving) return;
     const hasNewPhoto = Boolean(newPhotoBlob || photoCompressionRef.current);
     const photoPromise = newPhotoBlob ? Promise.resolve(newPhotoBlob) : photoCompressionRef.current;
+    const effectiveRating = rating ?? averageEaterRatings(eaters, eaterRatings);
     const payload = {
       name: name.trim(),
-      rating,
+      rating: effectiveRating,
       notes: notes.trim() || null,
-      loggedBy: formatEaters(eaters),
+      loggedBy: formatEaters(eaters, eaterRatings),
       removePhoto: removePhoto && !hasNewPhoto,
     };
 
@@ -151,11 +186,16 @@ export function EditDishDrawer({
       onOpenChange(false);
       return;
     }
+    const effectiveRating = rating ?? averageEaterRatings(eaters, eaterRatings);
+    const normalizedOriginalLoggedBy = formatEaters(
+      parseEaters(activeDish.loggedBy),
+      parseEaterRatings(activeDish.loggedBy),
+    );
     const isDirty =
       name.trim() !== activeDish.name ||
-      rating !== activeDish.rating ||
+      effectiveRating !== activeDish.rating ||
       (notes.trim() || null) !== (activeDish.notes ?? null) ||
-      formatEaters(eaters) !== (activeDish.loggedBy ?? null) ||
+      formatEaters(eaters, eaterRatings) !== normalizedOriginalLoggedBy ||
       Boolean(newPhotoBlob || photoCompressionRef.current) ||
       (removePhoto && Boolean(activeDish.photoUrl));
 
@@ -241,7 +281,13 @@ export function EditDishDrawer({
                 />
               </Field>
 
-              <WhoAtePicker value={eaters} onChange={setEaters} disabled={saving} />
+              <WhoAtePicker
+                value={eaters}
+                onChange={handleEatersChange}
+                ratings={eaterRatings}
+                onRatingsChange={handleEaterRatingsChange}
+                disabled={saving}
+              />
 
               <Field label="Notes">
                 <TextField
