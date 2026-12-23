@@ -1,9 +1,9 @@
 const SHELL_CACHE = 'dishbook-shell-v2';
 const PHOTO_CACHE = 'dishbook-photos-v1';
-const TILE_CACHE = 'dishbook-map-tiles-v2';
+const TILE_CACHE = 'dishbook-map-tiles-v3';
 const ACTIVE_CACHES = new Set([SHELL_CACHE, PHOTO_CACHE, TILE_CACHE]);
 const SHELL_ASSETS = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
-const MAX_TILE_ENTRIES = 260;
+const MAX_TILE_ENTRIES = 420;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -25,7 +25,7 @@ self.addEventListener('activate', (event) => {
 
 function isMapTileOrigin(hostname) {
   return (
-    hostname.endsWith('.basemaps.cartocdn.com') ||
+    hostname === 'tiles.openfreemap.org' ||
     hostname === 'tile.openstreetmap.org' ||
     hostname.endsWith('.tile.openstreetmap.org')
   );
@@ -48,8 +48,25 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
 
-  // Cache viewed map tiles so previously browsed areas render smoothly offline.
+  // Cache viewed OpenFreeMap vector tiles, fonts, and TileJSON so browsed areas render smoothly offline.
   if (isMapTileOrigin(url.hostname)) {
+    const isDynamicTileJson = url.hostname === 'tiles.openfreemap.org' && url.pathname === '/planet';
+    if (isDynamicTileJson) {
+      event.respondWith(
+        caches.open(TILE_CACHE).then((cache) =>
+          fetch(request)
+            .then((res) => {
+              if (res.ok) {
+                cache.put(request, res.clone()).catch(() => {});
+              }
+              return res;
+            })
+            .catch(() => cache.match(request).then((cached) => cached || new Response('', { status: 504 }))),
+        ),
+      );
+      return;
+    }
+
     event.respondWith(
       caches.open(TILE_CACHE).then((cache) =>
         cache.match(request).then((cached) => {

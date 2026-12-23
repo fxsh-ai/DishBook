@@ -1059,46 +1059,26 @@ body {
   pointer-events: none;
 }
 
-.dl-map-stage {
+.dl-map-gl {
   position: absolute;
   inset: 0;
-  will-change: transform;
-  --map-inv-scale: 1;
+  z-index: 1;
 }
 
-.dl-map-tiles {
+.dl-map-gl .maplibregl-canvas {
+  outline: none;
+}
+
+.dl-map-overlay {
   position: absolute;
   inset: 0;
+  z-index: 4;
   pointer-events: none;
+  overflow: hidden;
 }
 
-.dl-map-tile {
-  position: absolute;
-  top: 0;
-  left: 0;
-  display: block;
-  pointer-events: none;
-  opacity: 0;
-  filter: brightness(0.86) contrast(1.06);
-  transition: opacity 180ms var(--ease-out);
-  will-change: transform, opacity;
-}
-
-.dl-map-tile--back {
-  opacity: 1;
-  transition: none;
-}
-
-.dl-map-tile[data-loaded='true'] {
-  opacity: 1;
-}
-
-.dl-map-tile--label {
-  filter: none;
-}
-
-.dl-map-tile--label[data-loaded='true'] {
-  opacity: 0.68;
+.dl-map-pin-anchor .dl-map-pin {
+  pointer-events: auto;
 }
 
 .dl-map-vignette {
@@ -1496,7 +1476,6 @@ body {
   .dl-map-user-pulse {
     animation: none;
   }
-  .dl-map-tile,
   .dl-map-pin {
     transition: none;
   }

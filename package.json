@@ -25,6 +25,7 @@
     "@phosphor-icons/react": "^2.1.10",
     "clsx": "^2.1.1",
     "figma-squircle": "^1.1.0",
+    "maplibre-gl": "^6.23.1",
     "motion": "15.0.1",
     "react": "^19.2.8",
     "react-aria-components": "^1.23.0",
