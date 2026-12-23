@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { requireFamilySession } from '../_lib/auth.ts';
 import type { Env } from '../_lib/env.ts';
 import { errorResponse, jsonResponse, verifySameOrigin } from '../_lib/http.ts';
-import { saveDishPhoto } from '../_lib/photoStore.ts';
+import { prepareSaveDishPhotoStatement, runWithPhotoTableFallback } from '../_lib/photoStore.ts';
 import {
   findOrCreateRestaurant,
   mapDishRow,
@@ -27,7 +27,7 @@ const createDishFieldsSchema = z
     lng: z.number().min(-180).max(180).optional().nullable(),
     externalPlaceId: z.string().trim().max(200).optional().nullable(),
     name: z.string().trim().max(120).default(''),
-    rating: z.number().int().min(1, 'Rating must be 1 to 5').max(5, 'Rating must be 1 to 5').nullable(),
+    rating: z.number().int().min(1, 'Rating must be 1 to 5').max(5, 'Rating must be 1 to 5').nullable().default(null),
     notes: z.string().trim().max(500).optional().nullable(),
     loggedBy: z.string().trim().max(120).optional().nullable(),
     eatenAt: z.number().int().positive().optional(),
@@ -171,23 +171,32 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const notes = data.notes?.trim() || null;
   const loggedBy = data.loggedBy?.trim() || null;
 
-  await env.DB.prepare(
+  let photoStmt: D1PreparedStatement | null = null;
+  if (photo) {
+    const prepared = prepareSaveDishPhotoStatement(env, dishId, photo.mime, photo.bytes);
+    if (!prepared.ok) {
+      return errorResponse(prepared.error, 413);
+    }
+    photoStmt = prepared.statement;
+  }
+
+  const insertDishStmt = env.DB.prepare(
     `INSERT INTO dishes (
       id, restaurant_id, name, rating, notes, photo_key, photo_mime, logged_by, eaten_at, created_at, updated_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  )
-    .bind(dishId, restaurantRow.id, data.name, data.rating, notes, photoKey, photoMime, loggedBy, eatenAt, now, now)
-    .run();
+  ).bind(dishId, restaurantRow.id, data.name, data.rating, notes, photoKey, photoMime, loggedBy, eatenAt, now, now);
 
-  if (photo) {
-    const savedPhoto = await saveDishPhoto(env, dishId, photo.mime, photo.bytes);
-    if (!savedPhoto.ok) {
-      await env.DB.prepare('DELETE FROM dishes WHERE id = ?').bind(dishId).run();
-      return errorResponse(savedPhoto.error, 413);
-    }
+  const updateRestaurantStmt = env.DB.prepare('UPDATE restaurants SET updated_at = ? WHERE id = ?').bind(
+    now,
+    restaurantRow.id,
+  );
+
+  const batchStmts = photoStmt ? [insertDishStmt, photoStmt, updateRestaurantStmt] : [insertDishStmt, updateRestaurantStmt];
+  if (photoStmt) {
+    await runWithPhotoTableFallback(env, () => env.DB.batch(batchStmts));
+  } else {
+    await env.DB.batch(batchStmts);
   }
-
-  await env.DB.prepare('UPDATE restaurants SET updated_at = ? WHERE id = ?').bind(now, restaurantRow.id).run();
 
   const dishRow: DishRow = {
     id: dishId,

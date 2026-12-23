@@ -21,10 +21,45 @@ function base64ToBytes(b64: string): Uint8Array {
   return bytes;
 }
 
-async function ensureDishPhotosTable(env: Env): Promise<void> {
+export async function ensureDishPhotosTable(env: Env): Promise<void> {
   await env.DB.prepare(
     'CREATE TABLE IF NOT EXISTS dish_photos_v2 (dish_id TEXT PRIMARY KEY, mime_type TEXT NOT NULL, data_b64 TEXT NOT NULL)',
   ).run();
+}
+
+export function prepareSaveDishPhotoStatement(
+  env: Env,
+  dishId: string,
+  mimeType: string,
+  bytes: Uint8Array,
+): { ok: true; statement: D1PreparedStatement } | { ok: false; error: string } {
+  if (bytes.byteLength > MAX_D1_PHOTO_BYTES) {
+    return { ok: false, error: 'Photo is too large after compression (max 700 KB).' };
+  }
+  const b64 = bytesToBase64(bytes);
+  return {
+    ok: true,
+    statement: env.DB.prepare(
+      'INSERT OR REPLACE INTO dish_photos_v2 (dish_id, mime_type, data_b64) VALUES (?, ?, ?)',
+    ).bind(dishId, mimeType, b64),
+  };
+}
+
+export function prepareDeleteDishPhotoStatement(env: Env, dishId: string): D1PreparedStatement {
+  return env.DB.prepare('DELETE FROM dish_photos_v2 WHERE dish_id = ?').bind(dishId);
+}
+
+/** Runs a D1 write touching dish_photos_v2 without a hot-path DDL round trip, creating the table lazily if absent. */
+export async function runWithPhotoTableFallback<T>(env: Env, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    if (err instanceof Error && /no such table/i.test(err.message)) {
+      await ensureDishPhotosTable(env);
+      return await fn();
+    }
+    throw err;
+  }
 }
 
 export async function saveDishPhoto(
@@ -33,16 +68,9 @@ export async function saveDishPhoto(
   mimeType: string,
   bytes: Uint8Array,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  if (bytes.byteLength > MAX_D1_PHOTO_BYTES) {
-    return { ok: false, error: 'Photo is too large after compression (max 700 KB).' };
-  }
-  await ensureDishPhotosTable(env);
-  const b64 = bytesToBase64(bytes);
-  await env.DB.prepare(
-    'INSERT OR REPLACE INTO dish_photos_v2 (dish_id, mime_type, data_b64) VALUES (?, ?, ?)',
-  )
-    .bind(dishId, mimeType, b64)
-    .run();
+  const prepared = prepareSaveDishPhotoStatement(env, dishId, mimeType, bytes);
+  if (!prepared.ok) return prepared;
+  await runWithPhotoTableFallback(env, () => prepared.statement.run());
   return { ok: true };
 }
 
@@ -64,8 +92,7 @@ export async function readDishPhoto(
 }
 
 export async function deleteDishPhoto(env: Env, dishId: string): Promise<void> {
-  await ensureDishPhotosTable(env);
-  await env.DB.prepare('DELETE FROM dish_photos_v2 WHERE dish_id = ?').bind(dishId).run();
+  await runWithPhotoTableFallback(env, () => prepareDeleteDishPhotoStatement(env, dishId).run());
 }
 
 export async function deletePhotosForRestaurant(env: Env, restaurantId: string): Promise<void> {

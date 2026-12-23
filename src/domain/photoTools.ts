@@ -108,8 +108,113 @@ export function extractExifGpsFromJpeg(buffer: ArrayBuffer): GpsCoords | null {
   return null;
 }
 
-const MAX_PHOTO_DIMENSION = 1400;
-const JPEG_QUALITY = 0.82;
+const EXIF_HEADER_BYTES = 128 * 1024;
+const MAX_PHOTO_DIMENSION = 1200;
+const FALLBACK_PHOTO_DIMENSION = 900;
+const PRIMARY_QUALITY = 0.76;
+const COMPACT_QUALITY = 0.6;
+const FALLBACK_QUALITY = 0.55;
+const TARGET_PHOTO_BYTES = 220 * 1024;
+const SAFE_MAX_PHOTO_BYTES = 650 * 1024;
+
+function canvasToBlob(canvas: HTMLCanvasElement, mime: string, quality: number): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    canvas.toBlob((result) => resolve(result), mime, quality);
+  });
+}
+
+async function encodePreferred(canvas: HTMLCanvasElement, quality: number): Promise<Blob | null> {
+  const webp = await canvasToBlob(canvas, 'image/webp', quality);
+  // Browsers without WebP canvas encoding silently fall back to PNG; only accept genuine WebP.
+  if (webp && webp.type === 'image/webp' && webp.size > 0) {
+    return webp;
+  }
+  return canvasToBlob(canvas, 'image/jpeg', quality);
+}
+
+function drawResized(
+  source: ImageBitmap | HTMLImageElement,
+  width: number,
+  height: number,
+  maxDimension: number,
+): HTMLCanvasElement | null {
+  if (width <= 0 || height <= 0) return null;
+  const scale = Math.min(1, maxDimension / Math.max(width, height));
+  const targetW = Math.max(1, Math.round(width * scale));
+  const targetH = Math.max(1, Math.round(height * scale));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.drawImage(source, 0, 0, targetW, targetH);
+  return canvas;
+}
+
+const IMAGE_DECODE_TIMEOUT_MS = 5000;
+
+function loadImageElement(file: File): Promise<{ img: HTMLImageElement; cleanup: () => void }> {
+  return new Promise((resolve, reject) => {
+    if (typeof Image === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+      reject(new Error('Image decoding unavailable'));
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    let settled = false;
+    const cleanup = () => URL.revokeObjectURL(url);
+    const timer = globalThis.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error('Timed out decoding image'));
+    }, IMAGE_DECODE_TIMEOUT_MS);
+    img.onload = () => {
+      if (settled) return;
+      settled = true;
+      globalThis.clearTimeout(timer);
+      resolve({ img, cleanup });
+    };
+    img.onerror = () => {
+      if (settled) return;
+      settled = true;
+      globalThis.clearTimeout(timer);
+      cleanup();
+      reject(new Error('Failed to decode image'));
+    };
+    img.src = url;
+  });
+}
+
+async function decodeDrawable(
+  file: File,
+): Promise<{ source: ImageBitmap | HTMLImageElement; width: number; height: number; cleanup: () => void } | null> {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(file);
+      return {
+        source: bitmap,
+        width: bitmap.width,
+        height: bitmap.height,
+        cleanup: () => bitmap.close(),
+      };
+    } catch {
+      // Fall through to HTMLImageElement, which decodes HEIC/HEIF on iOS Safari.
+    }
+  }
+  try {
+    const { img, cleanup } = await loadImageElement(file);
+    return {
+      source: img,
+      width: img.naturalWidth || img.width,
+      height: img.naturalHeight || img.height,
+      cleanup,
+    };
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Compresses a camera/library image client-side so uploads complete quickly on weak restaurant cell signal.
@@ -117,44 +222,50 @@ const JPEG_QUALITY = 0.82;
 export async function compressDishPhoto(file: File): Promise<{ blob: Blob; gps: GpsCoords | null }> {
   let gps: GpsCoords | null;
   try {
-    const buf = await file.arrayBuffer();
+    const headerSlice = typeof file.slice === 'function' ? file.slice(0, EXIF_HEADER_BYTES) : file;
+    const buf = await headerSlice.arrayBuffer();
     gps = extractExifGpsFromJpeg(buf);
   } catch {
     gps = null;
   }
 
-  if (typeof document === 'undefined' || typeof createImageBitmap === 'undefined') {
+  if (typeof document === 'undefined') {
+    return { blob: file, gps };
+  }
+
+  const decoded = await decodeDrawable(file);
+  if (!decoded) {
     return { blob: file, gps };
   }
 
   try {
-    const bitmap = await createImageBitmap(file);
-    try {
-      const { width, height } = bitmap;
-      const scale = Math.min(1, MAX_PHOTO_DIMENSION / Math.max(width, height));
-      const targetW = Math.max(1, Math.round(width * scale));
-      const targetH = Math.max(1, Math.round(height * scale));
+    const canvas = drawResized(decoded.source, decoded.width, decoded.height, MAX_PHOTO_DIMENSION);
+    if (!canvas) return { blob: file, gps };
 
-      const canvas = document.createElement('canvas');
-      canvas.width = targetW;
-      canvas.height = targetH;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return { blob: file, gps };
-
-      ctx.drawImage(bitmap, 0, 0, targetW, targetH);
-
-      const compressed = await new Promise<Blob | null>((resolve) => {
-        canvas.toBlob((result) => resolve(result), 'image/jpeg', JPEG_QUALITY);
-      });
-
-      if (compressed && compressed.size > 0 && compressed.size < file.size) {
-        return { blob: compressed, gps };
+    let best = await encodePreferred(canvas, PRIMARY_QUALITY);
+    if (best && best.size > TARGET_PHOTO_BYTES) {
+      const compact = await encodePreferred(canvas, COMPACT_QUALITY);
+      if (compact && compact.size > 0 && compact.size < best.size) {
+        best = compact;
       }
-      return { blob: compressed ?? file, gps };
-    } finally {
-      bitmap.close();
     }
+    if (best && best.size > SAFE_MAX_PHOTO_BYTES) {
+      const smallerCanvas = drawResized(decoded.source, decoded.width, decoded.height, FALLBACK_PHOTO_DIMENSION);
+      if (smallerCanvas) {
+        const fallback = await encodePreferred(smallerCanvas, FALLBACK_QUALITY);
+        if (fallback && fallback.size > 0 && fallback.size < best.size) {
+          best = fallback;
+        }
+      }
+    }
+
+    if (best && best.size > 0 && best.size < file.size) {
+      return { blob: best, gps };
+    }
+    return { blob: best ?? file, gps };
   } catch {
     return { blob: file, gps };
+  } finally {
+    decoded.cleanup();
   }
 }

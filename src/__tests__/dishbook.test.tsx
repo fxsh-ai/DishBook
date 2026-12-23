@@ -256,4 +256,100 @@ describe('DishbookApp end-to-end UI flows', () => {
     expect(screen.getByText('Soup Dumplings')).toBeInTheDocument();
     expect(screen.queryByText(/1 dish/)).not.toBeInTheDocument();
   });
+
+  it('saves in the background with a top loading pill and merges the dish without refetching', async () => {
+    let resolveDishPost: ((res: Response) => void) | null = null;
+    let restaurantsFetchCount = 0;
+
+    const existingPlace = {
+      id: 'r-1',
+      name: 'Raku',
+      area: 'East Village',
+      address: '342 E 6th St',
+      lat: 40.7272,
+      lng: -73.9866,
+      externalPlaceId: null,
+      createdAt: 1000,
+      updatedAt: 2000,
+      dishCount: 0,
+      avgRating: null,
+      topRating: null,
+      lastEatenAt: null,
+      dishes: [],
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      if (url.endsWith('/api/auth/session')) {
+        return Promise.resolve(new Response(JSON.stringify({ authenticated: true, configured: true }), { status: 200 }));
+      }
+      if (url.includes('/api/restaurants')) {
+        restaurantsFetchCount += 1;
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              restaurants: [existingPlace],
+              areas: [{ area: 'East Village', restaurantCount: 1, dishCount: 0 }],
+              totalRestaurants: 1,
+              totalDishes: 0,
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.endsWith('/api/dishes') && init?.method === 'POST') {
+        return new Promise<Response>((resolve) => {
+          resolveDishPost = resolve;
+        });
+      }
+      return Promise.resolve(new Response(JSON.stringify({ error: 'Not found' }), { status: 404 }));
+    });
+
+    const user = userEvent.setup();
+    render(<DishbookApp />);
+
+    await user.click(await screen.findByRole('button', { name: /Raku/i }));
+    await user.click(await screen.findByRole('button', { name: /Log dish at Raku/i }));
+    await user.click(await screen.findByRole('button', { name: 'Save & close' }));
+
+    // Top loading indicator appears while POST /api/dishes is still in flight
+    expect(await screen.findByRole('status')).toHaveTextContent(/Loading.*Don't close app/i);
+    await waitFor(() => expect(resolveDishPost).not.toBeNull());
+
+    resolveDishPost!(
+      new Response(
+        JSON.stringify({
+          dish: {
+            id: 'd-new',
+            restaurantId: 'r-1',
+            name: '',
+            rating: null,
+            notes: null,
+            photoUrl: '/api/photos/d-new?v=3000',
+            loggedBy: null,
+            eatenAt: 3000,
+            createdAt: 3000,
+            updatedAt: 3000,
+          },
+          restaurant: {
+            id: 'r-1',
+            name: 'Raku',
+            area: 'East Village',
+            address: '342 E 6th St',
+            lat: 40.7272,
+            lng: -73.9866,
+            externalPlaceId: null,
+            createdAt: 1000,
+            updatedAt: 3000,
+          },
+        }),
+        { status: 201 },
+      ),
+    );
+
+    // Loading pill clears and the unrated photo dish appears in the detail view without refetching /api/restaurants
+    await waitFor(() => expect(screen.queryByText(/Don't close app/i)).not.toBeInTheDocument());
+    expect(await screen.findByText('Photos & notes (1)')).toBeInTheDocument();
+    expect(restaurantsFetchCount).toBe(1);
+  });
 });

@@ -222,6 +222,13 @@ function createMockEnv(overrides: Partial<Env> = {}) {
       };
       return stmt;
     },
+    async batch(statements: Array<{ run: () => Promise<{ success: boolean }> }>) {
+      const out = [];
+      for (const s of statements) {
+        out.push(await s.run());
+      }
+      return out;
+    },
   } as unknown as D1Database;
 
   const env: Env = {
@@ -545,5 +552,53 @@ describe('Dishes, restaurants, and photo D1 lifecycle', () => {
       makeCtx(new Request('https://dishbook.pages.dev/api/nearby?lat=999&lng=0', { headers: { Cookie: cookie } }), env),
     );
     expect(res.status).toBe(422);
+  });
+
+  it('allows creating a photo-only dish without name, rating, or loggedBy and editing it later', async () => {
+    const { env, dishPhotos } = createMockEnv();
+    const cookie = await authenticate(env);
+
+    const form = new FormData();
+    form.set('restaurantName', 'Raku');
+    form.set('restaurantArea', 'East Village');
+    form.set('name', '');
+    form.set('photo', new File([VALID_JPEG], 'plate.jpg', { type: 'image/jpeg' }));
+
+    const createRes = await dishesPost(
+      makeCtx(
+        new Request('https://dishbook.pages.dev/api/dishes', {
+          method: 'POST',
+          headers: { Cookie: cookie, Origin: 'https://dishbook.pages.dev' },
+          body: form,
+        }),
+        env,
+      ),
+    );
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as {
+      dish: { id: string; name: string; rating: number | null; loggedBy: string | null; photoUrl: string | null };
+    };
+    expect(created.dish.name).toBe('');
+    expect(created.dish.rating).toBeNull();
+    expect(created.dish.loggedBy).toBeNull();
+    expect(created.dish.photoUrl).toContain(`/api/photos/${created.dish.id}`);
+    expect(dishPhotos.size).toBe(1);
+
+    const patchRes = await dishPatch(
+      makeCtx(
+        new Request(`https://dishbook.pages.dev/api/dishes/${created.dish.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Cookie: cookie, Origin: 'https://dishbook.pages.dev' },
+          body: JSON.stringify({ name: 'Niku Udon', rating: 5, loggedBy: 'Jonah' }),
+        }),
+        env,
+        { id: created.dish.id },
+      ),
+    );
+    expect(patchRes.status).toBe(200);
+    const patched = (await patchRes.json()) as {
+      dish: { name: string; rating: number | null; loggedBy: string | null };
+    };
+    expect(patched.dish).toMatchObject({ name: 'Niku Udon', rating: 5, loggedBy: 'Jonah' });
   });
 });

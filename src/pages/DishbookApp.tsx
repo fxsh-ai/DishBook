@@ -13,8 +13,10 @@ import { Banner } from '../components/display/Banner';
 import { EmptyState } from '../components/display/EmptyState';
 import { InstallPrompt } from '../components/display/InstallPrompt';
 import { Skeleton } from '../components/display/Skeleton';
+import { ThinkingPill } from '../components/motion/ThinkingPill';
 import { Toast } from '../components/overlays/Toast';
 import { ApiError, fetchRestaurants, fetchSession, logoutFamily } from '../domain/api';
+import { mergeCreatedDish, mergeUpdatedDish } from '../domain/dishMerge';
 import { groupByRegion } from '../domain/regions';
 import {
   DRIVE_MINUTE_OPTIONS,
@@ -28,6 +30,7 @@ import { PasscodeGate } from './PasscodeGate';
 import { QuickLogDrawer } from './QuickLogDrawer';
 import { RestaurantCard } from './RestaurantCard';
 import { RestaurantDetailView } from './RestaurantDetailView';
+import { useBackgroundSaves } from './useBackgroundSaves';
 
 const SORT = { recent: 'recent', rating: 'rating' } as const;
 type SortMode = (typeof SORT)[keyof typeof SORT];
@@ -374,6 +377,17 @@ function DishbookShell() {
     },
     [openRestaurant],
   );
+  const handleDishCreated = useCallback((created: Parameters<typeof mergeCreatedDish>[1]) => {
+    setRestaurants((prev) => mergeCreatedDish(prev, created));
+  }, []);
+  const handleDishUpdated = useCallback((dish: Parameters<typeof mergeUpdatedDish>[1]) => {
+    setRestaurants((prev) => mergeUpdatedDish(prev, dish));
+  }, []);
+  const backgroundSaves = useBackgroundSaves({
+    onDishCreated: handleDishCreated,
+    onDishUpdated: handleDishUpdated,
+    onViewPlace: openPlace,
+  });
   const goBack = useCallback(() => {
     openRestaurant(null);
   }, [openRestaurant]);
@@ -571,6 +585,7 @@ function DishbookShell() {
               restaurant={activeRestaurant}
               onBack={requestClose}
               onDataChanged={() => void loadData()}
+              onEnqueueDishUpdate={backgroundSaves.enqueueUpdate}
               onRestaurantDeleted={() => {
                 goBack();
                 void loadData();
@@ -579,6 +594,23 @@ function DishbookShell() {
           )}
         </DetailOverlayFrame>
       )}
+
+      <div className="dl-save-banner-wrap" aria-live="polite">
+        <AnimatePresence initial={false}>
+          {backgroundSaves.pendingCount > 0 && (
+            <Presence key="saving-pill" kind="leaf">
+              <ThinkingPill
+                className="dl-save-pill"
+                label={
+                  backgroundSaves.pendingCount > 1
+                    ? `Loading · Saving ${backgroundSaves.pendingCount} · Don't close app`
+                    : "Loading · Saving… Don't close app"
+                }
+              />
+            </Presence>
+          )}
+        </AnimatePresence>
+      </div>
 
       <div className="dl-dock">
         <Button
@@ -621,6 +653,7 @@ function DishbookShell() {
         lockedRestaurant={quickLog.locked}
         onViewPlace={openPlace}
         onDishSaved={() => void loadData()}
+        onEnqueueSave={backgroundSaves.enqueueCreate}
       />
     </div>
   );

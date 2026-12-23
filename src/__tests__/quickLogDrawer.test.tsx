@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Toast } from '../components/overlays/Toast';
 import * as api from '../domain/api';
+import * as photoTools from '../domain/photoTools';
 import type { RestaurantWithDishes } from '../domain/types';
 import { QuickLogDrawer } from '../pages/QuickLogDrawer';
 
@@ -119,5 +120,47 @@ describe('QuickLogDrawer', () => {
     for (const member of ['Jonah', 'Elijah', 'Danny', 'Diana']) {
       expect(screen.getByRole('button', { name: member })).toHaveAttribute('aria-pressed', 'true');
     }
+  });
+
+  it('allows saving a photo without name, rating, or who ate it and closes immediately in the background', async () => {
+    const file = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], 'plate.jpg', { type: 'image/jpeg' });
+    vi.spyOn(photoTools, 'compressDishPhoto').mockResolvedValue({ blob: file, gps: null });
+    vi.stubGlobal('URL', {
+      ...URL,
+      createObjectURL: vi.fn(() => 'blob:preview'),
+      revokeObjectURL: vi.fn(),
+    });
+    const onOpenChange = vi.fn();
+    const onEnqueueSave = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <Toast.Provider>
+        <QuickLogDrawer
+          open
+          onOpenChange={onOpenChange}
+          restaurants={[tavern]}
+          lockedRestaurant={tavern}
+          onDishSaved={() => {}}
+          onViewPlace={() => {}}
+          onEnqueueSave={onEnqueueSave}
+        />
+      </Toast.Provider>,
+    );
+
+    await user.upload(screen.getByLabelText('Take dish photo'), file);
+    await user.click(screen.getByRole('button', { name: 'Save & close' }));
+
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(onEnqueueSave).toHaveBeenCalledTimes(1);
+    const job = onEnqueueSave.mock.calls[0]?.[0];
+    expect(job.hasPhoto).toBe(true);
+    expect(job.payload).toMatchObject({
+      restaurantId: tavern.id,
+      name: '',
+      rating: null,
+      loggedBy: null,
+    });
+    expect(await job.photoPromise).toBeInstanceOf(Blob);
   });
 });

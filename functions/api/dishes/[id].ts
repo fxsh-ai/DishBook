@@ -2,7 +2,12 @@ import { z } from 'zod';
 import { requireFamilySession } from '../_lib/auth.ts';
 import type { Env } from '../_lib/env.ts';
 import { errorResponse, jsonResponse, verifySameOrigin } from '../_lib/http.ts';
-import { deleteDishPhoto, saveDishPhoto } from '../_lib/photoStore.ts';
+import {
+  deleteDishPhoto,
+  prepareDeleteDishPhotoStatement,
+  prepareSaveDishPhotoStatement,
+  runWithPhotoTableFallback,
+} from '../_lib/photoStore.ts';
 import { mapDishRow, type DishRow } from '../_lib/records.ts';
 import { detectVerifiedImageMime, extensionForImageMime, MAX_PHOTO_BYTES } from '../_lib/uploadValidation.ts';
 
@@ -93,17 +98,19 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
   let photoKey = existing.photo_key;
   let photoMime = existing.photo_mime;
 
+  let photoStmt: D1PreparedStatement | null = null;
   if (nextPhotoBytes && nextPhotoMime) {
     photoKey = `dishes/${id}-${now}.${extensionForImageMime(nextPhotoMime)}`;
     photoMime = nextPhotoMime;
-    const savedPhoto = await saveDishPhoto(env, id, nextPhotoMime, nextPhotoBytes);
-    if (!savedPhoto.ok) {
-      return errorResponse(savedPhoto.error, 413);
+    const prepared = prepareSaveDishPhotoStatement(env, id, nextPhotoMime, nextPhotoBytes);
+    if (!prepared.ok) {
+      return errorResponse(prepared.error, 413);
     }
+    photoStmt = prepared.statement;
   } else if (parsed.data.removePhoto) {
     photoKey = null;
     photoMime = null;
-    await deleteDishPhoto(env, id);
+    photoStmt = prepareDeleteDishPhotoStatement(env, id);
   }
 
   const nextName = parsed.data.name !== undefined ? parsed.data.name : existing.name;
@@ -111,15 +118,25 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
   const nextNotes = parsed.data.notes !== undefined ? parsed.data.notes || null : existing.notes;
   const nextLoggedBy = parsed.data.loggedBy !== undefined ? parsed.data.loggedBy || null : existing.logged_by;
 
-  await env.DB.prepare(
+  const updateDishStmt = env.DB.prepare(
     `UPDATE dishes
      SET name = ?, rating = ?, notes = ?, photo_key = ?, photo_mime = ?, logged_by = ?, updated_at = ?
      WHERE id = ?`,
-  )
-    .bind(nextName, nextRating, nextNotes, photoKey, photoMime, nextLoggedBy, now, id)
-    .run();
+  ).bind(nextName, nextRating, nextNotes, photoKey, photoMime, nextLoggedBy, now, id);
 
-  await env.DB.prepare('UPDATE restaurants SET updated_at = ? WHERE id = ?').bind(now, existing.restaurant_id).run();
+  const updateRestaurantStmt = env.DB.prepare('UPDATE restaurants SET updated_at = ? WHERE id = ?').bind(
+    now,
+    existing.restaurant_id,
+  );
+
+  const batchStmts = photoStmt
+    ? [photoStmt, updateDishStmt, updateRestaurantStmt]
+    : [updateDishStmt, updateRestaurantStmt];
+  if (photoStmt) {
+    await runWithPhotoTableFallback(env, () => env.DB.batch(batchStmts));
+  } else {
+    await env.DB.batch(batchStmts);
+  }
 
   const updated: DishRow = {
     ...existing,

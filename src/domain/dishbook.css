@@ -884,3 +884,21 @@ body {
   background: var(--color-accent);
   color: var(--color-accent-fg);
 }
+
+/* Floating top status pill while dishes or photos upload in the background. */
+.dl-save-banner-wrap {
+  position: fixed;
+  top: calc(var(--safe-top) + var(--space-2));
+  inset-inline: var(--space-4);
+  z-index: var(--z-toast);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.dl-save-pill {
+  background: var(--color-surface-overlay);
+  box-shadow: var(--shadow-lg);
+  padding: var(--space-2) var(--space-4);
+  max-inline-size: 100%;
+}

@@ -10,11 +10,28 @@ export class ApiError extends Error {
   }
 }
 
-async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    credentials: 'same-origin',
-    ...init,
-  });
+const DEFAULT_TIMEOUT_MS = 25_000;
+const UPLOAD_TIMEOUT_MS = 45_000;
+
+async function requestJson<T>(url: string, init?: RequestInit, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<T> {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? globalThis.setTimeout(() => controller.abort(), timeoutMs) : null;
+
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      credentials: 'same-origin',
+      signal: controller?.signal,
+      ...init,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new ApiError('Request timed out. Check your connection and retry.', 408);
+    }
+    throw err;
+  } finally {
+    if (timer !== null) globalThis.clearTimeout(timer);
+  }
 
   let payload: unknown;
   try {
@@ -75,11 +92,17 @@ export interface CreateDishPayload {
   lng?: number | null;
   externalPlaceId?: string | null;
   name: string;
-  rating: number;
+  rating: number | null;
   notes?: string | null;
   loggedBy?: string | null;
   eatenAt?: number;
   photo?: Blob | null;
+}
+
+function photoFilename(blob: Blob): string {
+  if (blob.type === 'image/webp') return 'dish.webp';
+  if (blob.type === 'image/png') return 'dish.png';
+  return 'dish.jpg';
 }
 
 export function createDish(payload: CreateDishPayload): Promise<{ dish: Dish; restaurant: Restaurant }> {
@@ -92,16 +115,20 @@ export function createDish(payload: CreateDishPayload): Promise<{ dish: Dish; re
   if (typeof payload.lng === 'number') form.set('lng', String(payload.lng));
   if (payload.externalPlaceId) form.set('externalPlaceId', payload.externalPlaceId);
   form.set('name', payload.name);
-  form.set('rating', String(payload.rating));
+  if (payload.rating !== null) form.set('rating', String(payload.rating));
   if (payload.notes) form.set('notes', payload.notes);
   if (payload.loggedBy) form.set('loggedBy', payload.loggedBy);
   if (payload.eatenAt) form.set('eatenAt', String(payload.eatenAt));
-  if (payload.photo) form.set('photo', payload.photo, 'dish.jpg');
+  if (payload.photo) form.set('photo', payload.photo, photoFilename(payload.photo));
 
-  return requestJson('/api/dishes', {
-    method: 'POST',
-    body: form,
-  });
+  return requestJson(
+    '/api/dishes',
+    {
+      method: 'POST',
+      body: form,
+    },
+    payload.photo ? UPLOAD_TIMEOUT_MS : DEFAULT_TIMEOUT_MS,
+  );
 }
 
 export interface UpdateDishPayload {
@@ -120,8 +147,8 @@ export function updateDish(id: string, payload: UpdateDishPayload): Promise<{ di
     if (payload.rating !== undefined) form.set('rating', payload.rating === null ? '' : String(payload.rating));
     if (payload.notes !== undefined) form.set('notes', payload.notes ?? '');
     if (payload.loggedBy !== undefined) form.set('loggedBy', payload.loggedBy ?? '');
-    form.set('photo', payload.photo, 'dish.jpg');
-    return requestJson(`/api/dishes/${encodeURIComponent(id)}`, { method: 'PATCH', body: form });
+    form.set('photo', payload.photo, photoFilename(payload.photo));
+    return requestJson(`/api/dishes/${encodeURIComponent(id)}`, { method: 'PATCH', body: form }, UPLOAD_TIMEOUT_MS);
   }
 
   return requestJson(`/api/dishes/${encodeURIComponent(id)}`, {

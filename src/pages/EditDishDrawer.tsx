@@ -14,6 +14,7 @@ import type { Dish } from '../domain/types';
 import { Camera, Trash } from '../icons';
 import { useDeleteDish } from './useDeleteDish';
 import { RatingPicker } from './RatingPicker';
+import type { BackgroundUpdateDishJob } from './useBackgroundSaves';
 import { useSheetSwipeDismiss } from './useSheetSwipeDismiss';
 import { WhoAtePicker } from './WhoAtePicker';
 
@@ -23,9 +24,17 @@ export interface EditDishDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onUpdated: () => void;
+  onEnqueueUpdate?: (job: BackgroundUpdateDishJob) => void;
 }
 
-export function EditDishDrawer({ dish, restaurantName, open, onOpenChange, onUpdated }: EditDishDrawerProps) {
+export function EditDishDrawer({
+  dish,
+  restaurantName,
+  open,
+  onOpenChange,
+  onUpdated,
+  onEnqueueUpdate,
+}: EditDishDrawerProps) {
   const toast = useToast();
   const { remove: removeDish, deletingId } = useDeleteDish(() => {
     onOpenChange(false);
@@ -33,6 +42,7 @@ export function EditDishDrawer({ dish, restaurantName, open, onOpenChange, onUpd
   });
   const fileRef = useRef<HTMLInputElement | null>(null);
   const formRef = useRef<HTMLDivElement | null>(null);
+  const photoCompressionRef = useRef<Promise<Blob | null> | null>(null);
   useSheetSwipeDismiss(formRef, open, () => onOpenChange(false));
 
   const [cachedDish, setCachedDish] = useState<Dish | null>(dish);
@@ -63,6 +73,7 @@ export function EditDishDrawer({ dish, restaurantName, open, onOpenChange, onUpd
       );
       setNotes(dish.notes ?? '');
       setEaters(parseEaters(dish.loggedBy));
+      photoCompressionRef.current = null;
       setNewPhotoBlob(null);
       setNewPreviewUrl(null);
       setRemovePhoto(false);
@@ -72,28 +83,48 @@ export function EditDishDrawer({ dish, restaurantName, open, onOpenChange, onUpd
 
   const displayedPhoto = removePhoto ? null : (newPreviewUrl ?? activeDish?.photoUrl ?? null);
 
-  async function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
+  function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
     setRemovePhoto(false);
+    setNewPhotoBlob(null);
     setNewPreviewUrl(URL.createObjectURL(file));
-    const { blob } = await compressDishPhoto(file);
-    setNewPhotoBlob(blob);
+    const compression = compressDishPhoto(file).then(({ blob }) => {
+      if (photoCompressionRef.current === compression) {
+        setNewPhotoBlob(blob);
+      }
+      return blob;
+    });
+    photoCompressionRef.current = compression;
   }
 
   async function handleSave() {
     if (!activeDish || saving) return;
+    const hasNewPhoto = Boolean(newPhotoBlob || photoCompressionRef.current);
+    const photoPromise = newPhotoBlob ? Promise.resolve(newPhotoBlob) : photoCompressionRef.current;
+    const payload = {
+      name: name.trim(),
+      rating,
+      notes: notes.trim() || null,
+      loggedBy: formatEaters(eaters),
+      removePhoto: removePhoto && !hasNewPhoto,
+    };
+
+    if (onEnqueueUpdate) {
+      onEnqueueUpdate({
+        dishId: activeDish.id,
+        payload,
+        photoPromise,
+      });
+      onOpenChange(false);
+      return;
+    }
+
     setSaving(true);
     setError(null);
     try {
-      await updateDish(activeDish.id, {
-        name: name.trim(),
-        rating,
-        notes: notes.trim() || null,
-        loggedBy: formatEaters(eaters),
-        photo: newPhotoBlob,
-        removePhoto: removePhoto && !newPhotoBlob,
-      });
+      const photo = photoPromise ? await photoPromise : null;
+      await updateDish(activeDish.id, { ...payload, photo });
       toast.add({ type: 'success', title: 'Dish updated' });
       onUpdated();
       onOpenChange(false);
@@ -144,6 +175,7 @@ export function EditDishDrawer({ dish, restaurantName, open, onOpenChange, onUpd
                       size="sm"
                       icon={<Trash size={16} />}
                       onClick={() => {
+                        photoCompressionRef.current = null;
                         setNewPhotoBlob(null);
                         setNewPreviewUrl(null);
                         setRemovePhoto(true);

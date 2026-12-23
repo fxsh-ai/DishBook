@@ -3,7 +3,7 @@ import { RATING_DEFINITIONS } from '../domain/types';
 
 export interface RatingPickerProps {
   value: number | null;
-  onChange: (rating: 1 | 2 | 3 | 4 | 5) => void;
+  onChange: (rating: 1 | 2 | 3 | 4 | 5 | null) => void;
   disabled?: boolean;
 }
 
@@ -23,7 +23,7 @@ export function RatingPicker({ value, onChange, disabled = false }: RatingPicker
             aria-pressed={isSelected}
             aria-label={`Rate ${def.value} out of 5`}
             className="dl-rating-btn"
-            onClick={() => onChange(def.value)}
+            onClick={() => onChange(isSelected ? null : def.value)}
           >
             <span className="dl-rating-num">{def.value}</span>
           </Button>

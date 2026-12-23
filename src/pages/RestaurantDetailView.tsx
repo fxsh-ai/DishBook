@@ -10,12 +10,14 @@ import { parseEaters } from '../domain/family';
 import { ForkKnife, MapPin, PencilSimple } from '../icons';
 import { EditDishDrawer } from './EditDishDrawer';
 import { EditRestaurantDrawer } from './EditRestaurantDrawer';
+import type { BackgroundUpdateDishJob } from './useBackgroundSaves';
 
 export interface RestaurantDetailViewProps {
   restaurant: RestaurantWithDishes;
   onBack: () => void;
   onDataChanged: () => void;
   onRestaurantDeleted: () => void;
+  onEnqueueDishUpdate?: (job: BackgroundUpdateDishJob) => void;
 }
 
 export function RestaurantDetailView({
@@ -23,6 +25,7 @@ export function RestaurantDetailView({
   onBack,
   onDataChanged,
   onRestaurantDeleted,
+  onEnqueueDishUpdate,
 }: RestaurantDetailViewProps) {
   const [editingDish, setEditingDish] = useState<Dish | null>(null);
   const [editPlaceOpen, setEditPlaceOpen] = useState(false);
@@ -131,6 +134,7 @@ export function RestaurantDetailView({
           if (!next) setEditingDish(null);
         }}
         onUpdated={onDataChanged}
+        onEnqueueUpdate={onEnqueueDishUpdate}
       />
 
       <EditRestaurantDrawer

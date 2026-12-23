@@ -24,6 +24,7 @@ import {
 } from '../domain/types';
 import { Camera, ForkKnife, Images, MapPin, Plus, Trash } from '../icons';
 import { RatingPicker } from './RatingPicker';
+import { formatSavedDishDescription, type BackgroundCreateDishJob } from './useBackgroundSaves';
 import { useSheetSwipeDismiss } from './useSheetSwipeDismiss';
 import { WhoAtePicker } from './WhoAtePicker';
 
@@ -35,6 +36,8 @@ export interface QuickLogDrawerProps {
   onDishSaved: () => void;
   /** Opens a place's page; the save toast's View action uses it. */
   onViewPlace: (restaurantId: string) => void;
+  /** Enqueues a background save so the drawer closes or advances immediately without waiting on the network. */
+  onEnqueueSave?: (job: BackgroundCreateDishJob) => void;
 }
 
 type Rating = 1 | 2 | 3 | 4 | 5;
@@ -61,6 +64,7 @@ export function QuickLogDrawer({
   lockedRestaurant = null,
   onDishSaved,
   onViewPlace,
+  onEnqueueSave,
 }: QuickLogDrawerProps) {
   const toast = useToast();
   const formRef = useRef<HTMLDivElement | null>(null);
@@ -69,6 +73,8 @@ export function QuickLogDrawer({
   const libraryInputRef = useRef<HTMLInputElement | null>(null);
   // Auto-pick runs once per opening, so tapping Change never snaps back to the guessed place.
   const autoPickArmed = useRef(false);
+  // Tracks in-flight compression so tapping Save right after snapping a photo never drops it.
+  const photoCompressionRef = useRef<Promise<Blob | null> | null>(null);
 
   const [selected, setSelected] = useState<SelectedRestaurantTarget | null>(null);
   const [picking, setPicking] = useState(false);
@@ -88,7 +94,6 @@ export function QuickLogDrawer({
   const [notes, setNotes] = useState('');
   // Who ate carries over to the next dish: the same people are at the table.
   const [eaters, setEaters] = useState<string[]>([]);
-  const [saving, setSaving] = useState<SaveMode | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Set when Save was tapped with something missing, so the hint turns into a warning.
   const [nudged, setNudged] = useState(false);
@@ -216,6 +221,7 @@ export function QuickLogDrawer({
   }
 
   function resetDishFields() {
+    photoCompressionRef.current = null;
     setPhotoBlob(null);
     setPreviewUrl(null);
     setDishName('');
@@ -227,38 +233,46 @@ export function QuickLogDrawer({
     if (libraryInputRef.current) libraryInputRef.current.value = '';
   }
 
-  async function handlePhotoChange(e: ChangeEvent<HTMLInputElement>) {
+  function handlePhotoChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
     setError(null);
+    setPhotoBlob(null);
     setPreviewUrl(URL.createObjectURL(file));
-    const { blob, gps } = await compressDishPhoto(file);
-    setPhotoBlob(blob);
-    // A photo taken at the table knows where the table is; use it when no place is chosen yet.
-    if (gps && !selected) locate(gps);
+    const compression = compressDishPhoto(file).then(({ blob, gps }) => {
+      if (photoCompressionRef.current === compression) {
+        setPhotoBlob(blob);
+      }
+      // A photo taken at the table knows where the table is; use it when no place is chosen yet.
+      if (gps && !selected) locate(gps);
+      return blob;
+    });
+    photoCompressionRef.current = compression;
   }
 
   function clearPhoto() {
+    photoCompressionRef.current = null;
     setPhotoBlob(null);
     setPreviewUrl(null);
     if (cameraInputRef.current) cameraInputRef.current.value = '';
     if (libraryInputRef.current) libraryInputRef.current.value = '';
   }
 
-  async function handleSave(mode: SaveMode) {
-    if (saving) return;
+  function handleSave(mode: SaveMode) {
     const target = selected ?? (typedName ? { name: typedName, area: newPlaceArea } : null);
-    if (!target || !rating) {
+    if (!target) {
       setNudged(true);
-      if (!target) setPicking(true);
+      setPicking(true);
       return;
     }
 
-    setSaving(mode);
-    setError(null);
-    try {
-      const createsPlace = !target.id;
-      const result = await createDish({
+    const createsPlace = !target.id;
+    const trimmedName = dishName.trim();
+    const hasPhoto = Boolean(photoBlob || previewUrl || photoCompressionRef.current);
+    const photoPromise = photoBlob ? Promise.resolve(photoBlob) : photoCompressionRef.current;
+
+    const job: BackgroundCreateDishJob = {
+      payload: {
         restaurantId: target.id,
         restaurantName: createsPlace ? target.name : undefined,
         restaurantArea: createsPlace ? target.area : undefined,
@@ -266,48 +280,63 @@ export function QuickLogDrawer({
         lat: createsPlace ? target.lat : undefined,
         lng: createsPlace ? target.lng : undefined,
         externalPlaceId: createsPlace ? target.externalPlaceId : undefined,
-        name: dishName.trim(),
+        name: trimmedName,
         rating,
         notes: notes.trim() || null,
         loggedBy: formatEaters(eaters),
-        photo: photoBlob,
-      });
-      const place = result.restaurant;
-      setSelected({
-        id: place.id,
-        name: place.name,
-        area: place.area,
-        address: place.address,
-        lat: place.lat,
-        lng: place.lng,
-      });
-      setPicking(false);
-      setQuery('');
-      onDishSaved();
-      toast.add({
-        type: 'success',
-        title: 'Saved',
-        description: `${dishName.trim() || 'Dish'} (${rating}/5) at ${place.name}`,
-        actionProps: {
-          children: 'View',
-          onClick: () => {
-            onOpenChange(false);
-            onViewPlace(place.id);
-          },
-        },
-      });
-      resetDishFields();
-      if (mode === SaveMode.next) setLoggedHere((n) => n + 1);
-      else onOpenChange(false);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to save dish.');
-    } finally {
-      setSaving(null);
+      },
+      photoPromise,
+      hasPhoto,
+      placeName: target.name,
+    };
+
+    if (onEnqueueSave) {
+      onEnqueueSave(job);
+    } else {
+      void (async () => {
+        try {
+          const photo = job.photoPromise ? await job.photoPromise : null;
+          const result = await createDish({ ...job.payload, photo });
+          onDishSaved();
+          toast.add({
+            type: 'success',
+            title: 'Saved',
+            description: formatSavedDishDescription(
+              job.payload.name,
+              job.payload.rating,
+              job.hasPhoto || photo !== null,
+              result.restaurant.name,
+            ),
+            actionProps: {
+              children: 'View',
+              onClick: () => {
+                onOpenChange(false);
+                onViewPlace(result.restaurant.id);
+              },
+            },
+          });
+        } catch (err) {
+          toast.add({
+            type: 'error',
+            title: `Could not save to ${job.placeName}`,
+            description: err instanceof ApiError ? err.message : 'Failed to save dish.',
+          });
+        }
+      })();
+    }
+
+    setSelected(target);
+    setPicking(false);
+    setQuery('');
+    resetDishFields();
+    if (mode === SaveMode.next) {
+      setLoggedHere((n) => n + 1);
+    } else {
+      onOpenChange(false);
     }
   }
 
-  const missing =
-    !selected && !typedName ? 'Pick a restaurant to save' : rating === null ? 'Tap a rating to save' : null;
+  const missing = !selected && !typedName ? 'Pick a restaurant to save' : null;
   const hint = missing ?? `Saving to ${selected?.name ?? typedName}`;
 
   const placeMeta = selected
@@ -444,17 +473,16 @@ export function QuickLogDrawer({
                   </div>
                 )}
 
-                <RatingPicker value={rating} onChange={setRating} disabled={saving !== null} />
+                <RatingPicker value={rating} onChange={setRating} />
 
                 <TextField
                   placeholder="Dish name (optional)"
                   aria-label="Dish name"
                   value={dishName}
                   onChange={(e) => setDishName(e.target.value)}
-                  disabled={saving !== null}
                 />
 
-                <WhoAtePicker value={eaters} onChange={setEaters} disabled={saving !== null} />
+                <WhoAtePicker value={eaters} onChange={setEaters} />
 
                 <TextField
                   multiline
@@ -463,7 +491,6 @@ export function QuickLogDrawer({
                   placeholder="Note (optional)"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  disabled={saving !== null}
                 />
               </div>
             </div>
@@ -476,20 +503,16 @@ export function QuickLogDrawer({
               <Button
                 variant="secondary"
                 size="lg"
-                loading={saving === SaveMode.close}
                 aria-disabled={missing !== null || undefined}
-                disabled={saving !== null}
-                onClick={() => void handleSave(SaveMode.close)}
+                onClick={() => handleSave(SaveMode.close)}
               >
                 Save & close
               </Button>
               <Button
                 variant="primary"
                 size="lg"
-                loading={saving === SaveMode.next}
                 aria-disabled={missing !== null || undefined}
-                disabled={saving !== null}
-                onClick={() => void handleSave(SaveMode.next)}
+                onClick={() => handleSave(SaveMode.next)}
               >
                 Next dish
               </Button>
