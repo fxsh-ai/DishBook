@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'dishbook-shell-v2';
+const SHELL_CACHE = 'dishbook-shell-v3';
 const PHOTO_CACHE = 'dishbook-photos-v1';
 const TILE_CACHE = 'dishbook-map-tiles-v3';
 const ACTIVE_CACHES = new Set([SHELL_CACHE, PHOTO_CACHE, TILE_CACHE]);

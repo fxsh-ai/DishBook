@@ -241,9 +241,16 @@ export function RestaurantMapView({
     let disposed = false;
     let mapInstance: MapLibreMap | null = null;
 
-    void Promise.all([import('maplibre-gl'), import('maplibre-gl/dist/maplibre-gl.css')])
-      .then(([maplibregl]) => {
+    void Promise.all([
+      import('maplibre-gl'),
+      import('maplibre-gl/dist/maplibre-gl.css'),
+      import('maplibre-gl/dist/maplibre-gl-worker.mjs?url'),
+    ])
+      .then(([maplibregl, , workerMod]) => {
         if (disposed || !mapHostRef.current) return;
+        if (workerMod?.default) {
+          maplibregl.setWorkerUrl(workerMod.default);
+        }
         const map = new maplibregl.Map({
           container: mapHostRef.current,
           style: MINIMAL_DARK_MAP_STYLE,
