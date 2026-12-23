@@ -23,6 +23,8 @@ import { ExternalRatingsRow } from './ExternalRatingsRow';
 const TILE_SIZE = 256;
 const MIN_ZOOM = 3;
 const MAX_ZOOM = 18;
+const MAX_BASE_TILE_ZOOM = 14;
+const MAX_LABEL_TILE_ZOOM = 11;
 const DEFAULT_CENTER = { lat: 40.96, lng: -74.08 };
 const DEFAULT_ZOOM = 11;
 const TILE_OVERSCAN = 1;
@@ -128,18 +130,27 @@ function computeBoundsView(points: Coords[], width: number, height: number): Cam
   return { ...center, zoom: Math.max(MIN_ZOOM, Math.min(14.5, bestZoom)) };
 }
 
+type MapTileStyle = 'dark_nolabels' | 'dark_only_labels';
+
 /**
- * Clean minimalist dark cartography built on open-source OpenStreetMap data (CARTO Dark Matter @2x).
- * Suppresses residential road clutter and POI noise so restaurant pins and neighborhoods read effortlessly.
+ * Ultra-minimalist dark cartography built on open-source OpenStreetMap data (CARTO Dark Matter @2x).
+ * Uses `dark_nolabels` for calm landmass/water/arteries and a capped `dark_only_labels` overlay so
+ * street names, highway shields, and residential road webs stay completely out of the way.
  */
-function tileUrl(z: number, x: number, y: number): string {
+function tileUrl(z: number, x: number, y: number, style: MapTileStyle = 'dark_nolabels'): string {
   const maxTile = 2 ** z;
   const wrappedX = ((x % maxTile) + maxTile) % maxTile;
   const sub = ['a', 'b', 'c', 'd'][Math.abs(wrappedX + y) % 4];
-  return `https://${sub}.basemaps.cartocdn.com/dark_all/${z}/${wrappedX}/${y}@2x.png`;
+  return `https://${sub}.basemaps.cartocdn.com/${style}/${z}/${wrappedX}/${y}@2x.png`;
 }
 
-function computeTileList(cam: Camera, tileZ: number, width: number, height: number): TileSpec[] {
+function computeTileList(
+  cam: Camera,
+  tileZ: number,
+  width: number,
+  height: number,
+  style: MapTileStyle = 'dark_nolabels',
+): TileSpec[] {
   const tileScale = 2 ** (cam.zoom - tileZ);
   const centerAtTileZ = project(cam.lat, cam.lng, tileZ);
   const halfWInTileZ = width / (2 * tileScale);
@@ -156,11 +167,11 @@ function computeTileList(cam: Camera, tileZ: number, width: number, height: numb
   for (let tx = minTileX; tx <= maxTileX; tx += 1) {
     for (let ty = minTileY; ty <= maxTileY; ty += 1) {
       list.push({
-        key: `${tileZ}/${tx}/${ty}`,
+        key: `${style}/${tileZ}/${tx}/${ty}`,
         tx,
         ty,
         z: tileZ,
-        url: tileUrl(tileZ, tx, ty),
+        url: tileUrl(tileZ, tx, ty, style),
       });
     }
   }
@@ -221,8 +232,10 @@ export function RestaurantMapView({
   const cameraRef = useRef<Camera>(initialCamera);
   cameraRef.current = camera;
 
-  // Keep the previous tile zoom layer rendered underneath while new zoom tiles fade in (zero blank flash!).
-  const tileZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.floor(camera.zoom + 0.35)));
+  // Because @2x tiles are 512px retina, shifting zoom down by 0.65 keeps edges crisp while stripping minor road clutter.
+  const tileZoom = Math.max(MIN_ZOOM, Math.min(MAX_BASE_TILE_ZOOM, Math.floor(camera.zoom - 0.65)));
+  // Cap labels at z=11 so only sparse city & town names appear (never dense street names or highway shields).
+  const labelZoom = Math.max(MIN_ZOOM, Math.min(MAX_LABEL_TILE_ZOOM, tileZoom));
   const prevTileZoomRef = useRef(tileZoom);
   const [backLayer, setBackLayer] = useState<{ z: number; tiles: TileSpec[] } | null>(null);
   const backLayerTimerRef = useRef<number | null>(null);
@@ -729,14 +742,26 @@ export function RestaurantMapView({
   );
 
   const tiles = useMemo(
-    () => computeTileList(camera, tileZoom, size.width, size.height),
+    () => computeTileList(camera, tileZoom, size.width, size.height, 'dark_nolabels'),
     [camera, size.height, size.width, tileZoom],
   );
 
-  const renderTileLayer = (layerTiles: TileSpec[], layerZ: number, isBack: boolean) => {
+  const labelTiles = useMemo(
+    () => computeTileList(camera, labelZoom, size.width, size.height, 'dark_only_labels'),
+    [camera, labelZoom, size.height, size.width],
+  );
+
+  const renderTileLayer = (layerTiles: TileSpec[], layerZ: number, variant: 'base' | 'back' | 'label') => {
     const scale = 2 ** (camera.zoom - layerZ);
     const renderedSize = TILE_SIZE * scale;
     const centerAtZ = project(camera.lat, camera.lng, layerZ);
+    const isBack = variant === 'back';
+    const className =
+      variant === 'back'
+        ? 'dl-map-tile dl-map-tile--back'
+        : variant === 'label'
+          ? 'dl-map-tile dl-map-tile--label'
+          : 'dl-map-tile';
 
     return layerTiles.map((t) => {
       if (failedTiles[t.key]) return null;
@@ -749,7 +774,7 @@ export function RestaurantMapView({
           alt=""
           draggable={false}
           decoding="async"
-          className={isBack ? 'dl-map-tile dl-map-tile--back' : 'dl-map-tile'}
+          className={className}
           data-loaded={isBack || loadedTiles[t.key] ? 'true' : undefined}
           style={{
             width: renderedSize + 0.75,
@@ -834,8 +859,9 @@ export function RestaurantMapView({
         {/* Single unified GPU-transformed stage: tiles, GPS beacon, and pins stay 100% pixel-locked during drag/pinch/fly */}
         <div ref={stageRef} className="dl-map-stage">
           <div className="dl-map-tiles" aria-hidden="true">
-            {backLayer && renderTileLayer(backLayer.tiles, backLayer.z, true)}
-            {renderTileLayer(tiles, tileZoom, false)}
+            {backLayer && renderTileLayer(backLayer.tiles, backLayer.z, 'back')}
+            {renderTileLayer(tiles, tileZoom, 'base')}
+            {renderTileLayer(labelTiles, labelZoom, 'label')}
           </div>
 
           {/* User GPS location beacon */}

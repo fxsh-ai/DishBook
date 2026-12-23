@@ -788,8 +788,8 @@ function DishbookShell() {
                 className="dl-save-pill"
                 label={
                   backgroundSaves.pendingCount > 1
-                    ? `Loading · Saving ${backgroundSaves.pendingCount} · Don't close app`
-                    : "Loading · Saving… Don't close app"
+                    ? `Syncing ${backgroundSaves.pendingCount}…`
+                    : 'Syncing…'
                 }
               />
             </Presence>

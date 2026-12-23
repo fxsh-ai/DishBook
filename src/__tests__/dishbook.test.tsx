@@ -322,8 +322,8 @@ describe('DishbookApp end-to-end UI flows', () => {
     await user.click(await screen.findByRole('button', { name: /Log dish at Raku/i }));
     await user.click(await screen.findByRole('button', { name: 'Save & close' }));
 
-    // Top loading indicator appears while POST /api/dishes is still in flight
-    expect(await screen.findByRole('status')).toHaveTextContent(/Loading.*Don't close app/i);
+    // Top syncing indicator appears while POST /api/dishes is still in flight
+    expect(await screen.findByRole('status')).toHaveTextContent(/Syncing/i);
     await waitFor(() => expect(resolveDishPost).not.toBeNull());
 
     resolveDishPost!(
@@ -357,8 +357,8 @@ describe('DishbookApp end-to-end UI flows', () => {
       ),
     );
 
-    // Loading pill clears and the unrated photo dish appears in the detail view without refetching /api/restaurants
-    await waitFor(() => expect(screen.queryByText(/Don't close app/i)).not.toBeInTheDocument());
+    // Syncing pill clears and the unrated photo dish appears in the detail view without refetching /api/restaurants
+    await waitFor(() => expect(screen.queryByText(/Syncing/i)).not.toBeInTheDocument());
     expect(await screen.findByText('Photos & notes (1)')).toBeInTheDocument();
     expect(restaurantsFetchCount).toBe(1);
   });

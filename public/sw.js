@@ -1,6 +1,6 @@
 const SHELL_CACHE = 'dishbook-shell-v2';
 const PHOTO_CACHE = 'dishbook-photos-v1';
-const TILE_CACHE = 'dishbook-map-tiles-v1';
+const TILE_CACHE = 'dishbook-map-tiles-v2';
 const ACTIVE_CACHES = new Set([SHELL_CACHE, PHOTO_CACHE, TILE_CACHE]);
 const SHELL_ASSETS = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 const MAX_TILE_ENTRIES = 260;

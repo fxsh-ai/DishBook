@@ -277,17 +277,6 @@ export function useBackgroundSaves({
     };
   }, [drain]);
 
-  // Warn only while actively uploading over the network; once saved offline in IndexedDB it is safe to close.
-  useEffect(() => {
-    if (!syncing || !isOnline) return undefined;
-    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [syncing, isOnline]);
-
   const enqueueItem = useCallback(
     (item: OutboxItem) => {
       queueRef.current.push(item);

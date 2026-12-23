@@ -1079,6 +1079,7 @@ body {
   display: block;
   pointer-events: none;
   opacity: 0;
+  filter: brightness(0.86) contrast(1.06);
   transition: opacity 180ms var(--ease-out);
   will-change: transform, opacity;
 }
@@ -1090,6 +1091,14 @@ body {
 
 .dl-map-tile[data-loaded='true'] {
   opacity: 1;
+}
+
+.dl-map-tile--label {
+  filter: none;
+}
+
+.dl-map-tile--label[data-loaded='true'] {
+  opacity: 0.68;
 }
 
 .dl-map-vignette {
