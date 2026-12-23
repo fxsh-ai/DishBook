@@ -68,13 +68,16 @@ export function QuickLogDrawer({
 }: QuickLogDrawerProps) {
   const toast = useToast();
   const formRef = useRef<HTMLDivElement | null>(null);
-  useSheetSwipeDismiss(formRef, open, () => onOpenChange(false));
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const libraryInputRef = useRef<HTMLInputElement | null>(null);
   // Auto-pick runs once per opening, so tapping Change never snaps back to the guessed place.
   const autoPickArmed = useRef(false);
   // Tracks in-flight compression so tapping Save right after snapping a photo never drops it.
   const photoCompressionRef = useRef<Promise<Blob | null> | null>(null);
+  // Prevents double-saving when Save & close explicitly closes the drawer.
+  const skipAutoSaveRef = useRef(false);
+  const closeRequestRef = useRef<() => void>(() => onOpenChange(false));
+  useSheetSwipeDismiss(formRef, open, () => closeRequestRef.current());
 
   const [selected, setSelected] = useState<SelectedRestaurantTarget | null>(null);
   const [picking, setPicking] = useState(false);
@@ -128,6 +131,7 @@ export function QuickLogDrawer({
   // offer the places around it, logged or not.
   useEffect(() => {
     if (!open) return;
+    skipAutoSaveRef.current = false;
     // Each opening starts clean: no half-typed dish, and no places found at the last stop.
     resetDishFields();
     setEaters([]);
@@ -258,7 +262,7 @@ export function QuickLogDrawer({
     if (libraryInputRef.current) libraryInputRef.current.value = '';
   }
 
-  function handleSave(mode: SaveMode) {
+  function handleSave(mode: SaveMode, autoSaved = false) {
     const target = selected ?? (typedName ? { name: typedName, area: newPlaceArea } : null);
     if (!target) {
       setNudged(true);
@@ -288,6 +292,8 @@ export function QuickLogDrawer({
       photoPromise,
       hasPhoto,
       placeName: target.name,
+      previewUrl,
+      autoSaved,
     };
 
     if (onEnqueueSave) {
@@ -300,7 +306,7 @@ export function QuickLogDrawer({
           onDishSaved();
           toast.add({
             type: 'success',
-            title: 'Saved',
+            title: autoSaved ? 'Auto-saved' : 'Saved',
             description: formatSavedDishDescription(
               job.payload.name,
               job.payload.rating,
@@ -310,6 +316,7 @@ export function QuickLogDrawer({
             actionProps: {
               children: 'View',
               onClick: () => {
+                skipAutoSaveRef.current = true;
                 onOpenChange(false);
                 onViewPlace(result.restaurant.id);
               },
@@ -332,9 +339,28 @@ export function QuickLogDrawer({
     if (mode === SaveMode.next) {
       setLoggedHere((n) => n + 1);
     } else {
+      skipAutoSaveRef.current = true;
       onOpenChange(false);
     }
   }
+
+  function handleDismiss() {
+    if (skipAutoSaveRef.current) {
+      onOpenChange(false);
+      return;
+    }
+    const target = selected ?? (typedName ? { name: typedName, area: newPlaceArea } : null);
+    const hasDraftContent = Boolean(
+      photoBlob || previewUrl || photoCompressionRef.current || dishName.trim() || rating !== null || notes.trim(),
+    );
+    if (target && hasDraftContent) {
+      handleSave(SaveMode.close, true);
+      return;
+    }
+    onOpenChange(false);
+  }
+
+  closeRequestRef.current = handleDismiss;
 
   const missing = !selected && !typedName ? 'Pick a restaurant to save' : null;
   const hint = missing ?? `Saving to ${selected?.name ?? typedName}`;
@@ -344,10 +370,16 @@ export function QuickLogDrawer({
     : '';
 
   return (
-    <Drawer.Root open={open} onOpenChange={onOpenChange}>
+    <Drawer.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (next) onOpenChange(true);
+        else handleDismiss();
+      }}
+    >
       <BaseDrawer.VirtualKeyboardProvider>
         <Drawer.Content className="dl-log-sheet">
-          <Drawer.Header action={<CloseButton onClick={() => onOpenChange(false)} ariaLabel="Close quick log" />}>
+          <Drawer.Header action={<CloseButton onClick={handleDismiss} ariaLabel="Close quick log" />}>
             <Drawer.Title>Log dish</Drawer.Title>
           </Drawer.Header>
 

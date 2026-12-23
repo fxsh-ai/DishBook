@@ -25,6 +25,7 @@ export interface EditDishDrawerProps {
   onOpenChange: (open: boolean) => void;
   onUpdated: () => void;
   onEnqueueUpdate?: (job: BackgroundUpdateDishJob) => void;
+  onEnqueueDelete?: (restaurantId: string, dishId: string) => void;
 }
 
 export function EditDishDrawer({
@@ -34,16 +35,20 @@ export function EditDishDrawer({
   onOpenChange,
   onUpdated,
   onEnqueueUpdate,
+  onEnqueueDelete,
 }: EditDishDrawerProps) {
   const toast = useToast();
+  const skipAutoSaveRef = useRef(false);
   const { remove: removeDish, deletingId } = useDeleteDish(() => {
+    skipAutoSaveRef.current = true;
     onOpenChange(false);
     onUpdated();
   });
   const fileRef = useRef<HTMLInputElement | null>(null);
   const formRef = useRef<HTMLDivElement | null>(null);
   const photoCompressionRef = useRef<Promise<Blob | null> | null>(null);
-  useSheetSwipeDismiss(formRef, open, () => onOpenChange(false));
+  const closeRequestRef = useRef<() => void>(() => onOpenChange(false));
+  useSheetSwipeDismiss(formRef, open, () => closeRequestRef.current());
 
   const [cachedDish, setCachedDish] = useState<Dish | null>(dish);
   const activeDish = dish ?? cachedDish;
@@ -66,6 +71,7 @@ export function EditDishDrawer({
 
   useEffect(() => {
     if (dish && open) {
+      skipAutoSaveRef.current = false;
       setCachedDish(dish);
       setName(dish.name);
       setRating(
@@ -98,7 +104,7 @@ export function EditDishDrawer({
     photoCompressionRef.current = compression;
   }
 
-  async function handleSave() {
+  async function handleSave(autoSaved = false) {
     if (!activeDish || saving) return;
     const hasNewPhoto = Boolean(newPhotoBlob || photoCompressionRef.current);
     const photoPromise = newPhotoBlob ? Promise.resolve(newPhotoBlob) : photoCompressionRef.current;
@@ -111,10 +117,14 @@ export function EditDishDrawer({
     };
 
     if (onEnqueueUpdate) {
+      skipAutoSaveRef.current = true;
       onEnqueueUpdate({
         dishId: activeDish.id,
+        restaurantId: activeDish.restaurantId,
         payload,
         photoPromise,
+        previewUrl: newPreviewUrl,
+        autoSaved,
       });
       onOpenChange(false);
       return;
@@ -125,8 +135,9 @@ export function EditDishDrawer({
     try {
       const photo = photoPromise ? await photoPromise : null;
       await updateDish(activeDish.id, { ...payload, photo });
-      toast.add({ type: 'success', title: 'Dish updated' });
+      toast.add({ type: 'success', title: autoSaved ? 'Auto-saved' : 'Dish updated' });
       onUpdated();
+      skipAutoSaveRef.current = true;
       onOpenChange(false);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not update dish');
@@ -135,11 +146,39 @@ export function EditDishDrawer({
     }
   }
 
+  function handleDismiss() {
+    if (skipAutoSaveRef.current || !activeDish) {
+      onOpenChange(false);
+      return;
+    }
+    const isDirty =
+      name.trim() !== activeDish.name ||
+      rating !== activeDish.rating ||
+      (notes.trim() || null) !== (activeDish.notes ?? null) ||
+      formatEaters(eaters) !== (activeDish.loggedBy ?? null) ||
+      Boolean(newPhotoBlob || photoCompressionRef.current) ||
+      (removePhoto && Boolean(activeDish.photoUrl));
+
+    if (isDirty) {
+      void handleSave(true);
+      return;
+    }
+    onOpenChange(false);
+  }
+
+  closeRequestRef.current = handleDismiss;
+
   return (
     <>
-      <Drawer.Root open={open} onOpenChange={onOpenChange}>
+      <Drawer.Root
+        open={open}
+        onOpenChange={(next) => {
+          if (next) onOpenChange(true);
+          else handleDismiss();
+        }}
+      >
         <Drawer.Content>
-          <Drawer.Header action={<CloseButton onClick={() => onOpenChange(false)} ariaLabel="Close edit dish" />}>
+          <Drawer.Header action={<CloseButton onClick={handleDismiss} ariaLabel="Close edit dish" />}>
             <Drawer.Title>{restaurantName}</Drawer.Title>
           </Drawer.Header>
 
@@ -222,10 +261,17 @@ export function EditDishDrawer({
                   icon={<Trash size={18} />}
                   disabled={saving || deletingId !== null || !activeDish}
                   onConfirm={() => {
-                    if (activeDish) void removeDish(activeDish);
+                    if (!activeDish) return;
+                    skipAutoSaveRef.current = true;
+                    if (onEnqueueDelete) {
+                      onEnqueueDelete(activeDish.restaurantId, activeDish.id);
+                      onOpenChange(false);
+                    } else {
+                      void removeDish(activeDish);
+                    }
                   }}
                 />
-                <Button variant="primary" size="lg" loading={saving} onClick={() => void handleSave()}>
+                <Button variant="primary" size="lg" loading={saving} onClick={() => void handleSave(false)}>
                   Save changes
                 </Button>
               </div>

@@ -11,6 +11,7 @@ import { onRequestGet as nearbyGet } from '../api/nearby.ts';
 import { onRequestGet as photoGet } from '../api/photos/[id].ts';
 import { onRequestGet as restaurantsGet } from '../api/restaurants/index.ts';
 import { onRequestDelete as restaurantDelete } from '../api/restaurants/[id].ts';
+import { onRequestPatch as restaurantRatingsPatch } from '../api/restaurants/[id]/ratings.ts';
 
 /** Minimal in-memory D1 + R2 test harness exercising real PagesFunction handlers. */
 function createMockEnv(overrides: Partial<Env> = {}) {
@@ -20,6 +21,7 @@ function createMockEnv(overrides: Partial<Env> = {}) {
   const dishes = new Map<string, Record<string, unknown>>();
   const dishPhotos = new Map<string, { mime_type: string; data_b64: string }>();
   const appMeta = new Map<string, string>();
+  const externalRatings = new Map<string, Record<string, unknown>>();
 
   function runQuery(sql: string, args: unknown[]) {
     const q = sql.replace(/\s+/g, ' ').trim();
@@ -221,6 +223,42 @@ function createMockEnv(overrides: Partial<Env> = {}) {
       for (const d of dishes.values()) {
         if (d.restaurant_id === args[1]) d.eaten_at = args[0];
       }
+      return { results: [] };
+    }
+    if (q.startsWith('CREATE TABLE IF NOT EXISTS restaurant_external_ratings')) {
+      return { results: [] };
+    }
+    if (q.startsWith('SELECT * FROM restaurant_external_ratings WHERE restaurant_id = ?')) {
+      return { first: externalRatings.get(args[0] as string) ?? null };
+    }
+    if (q.startsWith('SELECT * FROM restaurant_external_ratings')) {
+      return { results: [...externalRatings.values()] };
+    }
+    if (q.startsWith('INSERT OR REPLACE INTO restaurant_external_ratings')) {
+      const [
+        restaurant_id,
+        google_rating,
+        google_review_count,
+        google_url,
+        yelp_rating,
+        yelp_review_count,
+        yelp_url,
+        fetched_at,
+      ] = args;
+      externalRatings.set(restaurant_id as string, {
+        restaurant_id,
+        google_rating,
+        google_review_count,
+        google_url,
+        yelp_rating,
+        yelp_review_count,
+        yelp_url,
+        fetched_at,
+      });
+      return { results: [] };
+    }
+    if (q.startsWith('DELETE FROM restaurant_external_ratings WHERE restaurant_id = ?')) {
+      externalRatings.delete(args[0] as string);
       return { results: [] };
     }
     throw new Error(`Unhandled SQL in test mock: ${q}`);
@@ -633,7 +671,7 @@ describe('Dishes, restaurants, and photo D1 lifecycle', () => {
     const { env } = createMockEnv();
     const cookie = await authenticate(env);
 
-    for (const name of ['Park West Tavern', 'Ramen Azuma', 'T-swirl Crêpe']) {
+    for (const name of ['Park West Tavern', 'Ramen Azuma', 'T-swirl Crêpe', 'True Food Kitchen']) {
       const res = await dishesPost(
         makeCtx(
           new Request('https://dishbook.pages.dev/api/dishes', {
@@ -652,13 +690,29 @@ describe('Dishes, restaurants, and photo D1 lifecycle', () => {
     );
     expect(listRes.status).toBe(200);
     const body = (await listRes.json()) as {
-      restaurants: Array<{ name: string; lastEatenAt: number | null; dishes: Array<{ eatenAt: number }> }>;
+      restaurants: Array<{ id: string; name: string; lastEatenAt: number | null; dishes: Array<{ eatenAt: number }> }>;
     };
 
     const byName = new Map(body.restaurants.map((r) => [r.name, r]));
     expect(byName.get('Ramen Azuma')?.lastEatenAt).toBe(Date.UTC(2026, 11, 11, 17, 0, 0));
     expect(byName.get('T-swirl Crêpe')?.lastEatenAt).toBe(Date.UTC(2025, 9, 4, 17, 0, 0));
+    expect(byName.get('True Food Kitchen')?.lastEatenAt).toBe(Date.UTC(2025, 8, 27, 17, 0, 0));
     expect(byName.get('Park West Tavern')?.lastEatenAt).toBe(Date.UTC(2024, 5, 2, 17, 0, 0));
+
+    // Persist Google and Yelp ratings and confirm GET /api/restaurants includes them.
+    const tfId = byName.get('True Food Kitchen')!.id;
+    const rateRes = await restaurantRatingsPatch(
+      makeCtx(
+        new Request(`https://dishbook.pages.dev/api/restaurants/${tfId}/ratings`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Cookie: cookie, Origin: 'https://dishbook.pages.dev' },
+          body: JSON.stringify({ googleRating: 4.5, googleReviewCount: 820, yelpRating: 4.2, yelpReviewCount: 310 }),
+        }),
+        env,
+        { id: tfId },
+      ),
+    );
+    expect(rateRes.status).toBe(200);
 
     // A dish logged after the one-time backfill keeps its own timestamp on subsequent loads.
     const futureTs = Date.UTC(2026, 11, 23, 20, 0, 0);
@@ -684,9 +738,17 @@ describe('Dishes, restaurants, and photo D1 lifecycle', () => {
       makeCtx(new Request('https://dishbook.pages.dev/api/restaurants', { headers: { Cookie: cookie } }), env),
     );
     const body2 = (await listRes2.json()) as {
-      restaurants: Array<{ name: string; lastEatenAt: number | null }>;
+      restaurants: Array<{
+        name: string;
+        lastEatenAt: number | null;
+        googleRating?: number | null;
+        yelpRating?: number | null;
+      }>;
     };
     const pwt = body2.restaurants.find((r) => r.name === 'Park West Tavern');
     expect(pwt?.lastEatenAt).toBe(futureTs);
+    const tf = body2.restaurants.find((r) => r.name === 'True Food Kitchen');
+    expect(tf?.googleRating).toBe(4.5);
+    expect(tf?.yelpRating).toBe(4.2);
   });
 });

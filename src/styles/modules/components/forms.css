@@ -69,23 +69,33 @@
 
 /* ── SearchInput (composed over TextField) ── */
 .search-input {
+    position: relative;
     inline-size: 100%;
-    padding: 0 var(--space-3) 0 var(--space-4);
+    padding: 0 2.75rem 0 var(--space-4);
 }
 .search-input-icon { flex-shrink: 0; margin-inline-end: var(--space-2); color: var(--color-fg-subtle); }
 .search-input .search-input-control { padding: 0; }
 .search-input-clear {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    margin-block: auto;
+    z-index: 1;
     display: flex;
     align-items: center;
     justify-content: center;
+    flex-shrink: 0;
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
     min-inline-size: 44px;
     min-block-size: 44px;
-    margin-inline-end: calc(-1 * var(--space-3));
     padding: 0;
     border: none;
     background: transparent;
     color: var(--color-fg-subtle);
     cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
 }
 
 /* ── Rotating placeholder ── */

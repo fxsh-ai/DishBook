@@ -5,12 +5,14 @@ import { PressableCard } from '../components/common/PressableCard';
 import { SectionHeader } from '../components/common/SectionHeader';
 import { Badge } from '../components/display/Badge';
 import { EmptyState } from '../components/display/EmptyState';
+import type { EnrichedRestaurantPatch } from '../domain/api';
 import { formatShortDate, getRatingDefinition, type Dish, type RestaurantWithDishes } from '../domain/types';
 import { parseEaters } from '../domain/family';
 import { ForkKnife, MapPin, PencilSimple } from '../icons';
 import { EditDishDrawer } from './EditDishDrawer';
 import { EditRestaurantDrawer } from './EditRestaurantDrawer';
-import type { BackgroundUpdateDishJob } from './useBackgroundSaves';
+import { ExternalRatingsRow } from './ExternalRatingsRow';
+import type { BackgroundUpdateDishJob, BackgroundUpdateRestaurantJob } from './useBackgroundSaves';
 
 export interface RestaurantDetailViewProps {
   restaurant: RestaurantWithDishes;
@@ -18,6 +20,11 @@ export interface RestaurantDetailViewProps {
   onDataChanged: () => void;
   onRestaurantDeleted: () => void;
   onEnqueueDishUpdate?: (job: BackgroundUpdateDishJob) => void;
+  onEnqueueDishDelete?: (restaurantId: string, dishId: string) => void;
+  onEnqueueRestaurantUpdate?: (job: BackgroundUpdateRestaurantJob) => void;
+  onEnqueueRestaurantDelete?: (restaurantId: string) => void;
+  onPlaceEnriched?: (patch: EnrichedRestaurantPatch) => void;
+  isOnline?: boolean;
 }
 
 export function RestaurantDetailView({
@@ -26,6 +33,11 @@ export function RestaurantDetailView({
   onDataChanged,
   onRestaurantDeleted,
   onEnqueueDishUpdate,
+  onEnqueueDishDelete,
+  onEnqueueRestaurantUpdate,
+  onEnqueueRestaurantDelete,
+  onPlaceEnriched,
+  isOnline = true,
 }: RestaurantDetailViewProps) {
   const [editingDish, setEditingDish] = useState<Dish | null>(null);
   const [editPlaceOpen, setEditPlaceOpen] = useState(false);
@@ -95,6 +107,13 @@ export function RestaurantDetailView({
 
       {restaurant.address && <span className="dl-dish-sub">{restaurant.address}</span>}
 
+      <ExternalRatingsRow
+        restaurant={restaurant}
+        mode="detail"
+        isOnline={isOnline}
+        onEnriched={onPlaceEnriched}
+      />
+
       {restaurant.dishes.length === 0 ? (
         <EmptyState
           icon={<ForkKnife size={28} />}
@@ -135,6 +154,7 @@ export function RestaurantDetailView({
         }}
         onUpdated={onDataChanged}
         onEnqueueUpdate={onEnqueueDishUpdate}
+        onEnqueueDelete={onEnqueueDishDelete}
       />
 
       <EditRestaurantDrawer
@@ -144,6 +164,8 @@ export function RestaurantDetailView({
         onOpenChange={setEditPlaceOpen}
         onUpdated={onDataChanged}
         onDeleted={onRestaurantDeleted}
+        onEnqueueUpdate={onEnqueueRestaurantUpdate}
+        onEnqueueDelete={onEnqueueRestaurantDelete}
       />
     </div>
   );

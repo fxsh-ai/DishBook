@@ -1,3 +1,5 @@
+import type { EnrichedRestaurantPatch } from './api';
+import type { OutboxItem } from './offlineStore';
 import type { Dish, Restaurant, RestaurantWithDishes } from './types';
 
 function sortDishes(dishes: Dish[]): Dish[] {
@@ -34,19 +36,48 @@ function withComputedStats(restaurant: Restaurant, dishes: Dish[]): RestaurantWi
   };
 }
 
-/** Merges a newly created dish and its restaurant into the in-memory list without a full refetch. */
+/** Merges a newly created dish and its restaurant into the in-memory list, replacing any optimistic temp IDs. */
 export function mergeCreatedDish(
   restaurants: RestaurantWithDishes[],
   created: { dish: Dish; restaurant: Restaurant },
+  tempIds?: { tempDishId?: string; tempRestaurantId?: string | null },
 ): RestaurantWithDishes[] {
-  const idx = restaurants.findIndex((r) => r.id === created.restaurant.id);
-  if (idx === -1) {
-    return [withComputedStats(created.restaurant, [created.dish]), ...restaurants];
+  const tempDishId = tempIds?.tempDishId;
+  const tempRestaurantId = tempIds?.tempRestaurantId;
+
+  // Strip the temporary placeholder dish/restaurant first if it was inserted under a temporary ID.
+  let base = restaurants;
+  if (tempRestaurantId && tempRestaurantId !== created.restaurant.id) {
+    base = restaurants
+      .map((r) => {
+        if (r.id !== tempRestaurantId) return r;
+        const remaining = r.dishes.filter((d) => d.id !== tempDishId);
+        return remaining.length === 0 ? null : withComputedStats(r, remaining);
+      })
+      .filter((r): r is RestaurantWithDishes => r !== null);
   }
-  const existing = restaurants[idx]!;
-  const nextDishes = [created.dish, ...existing.dishes.filter((d) => d.id !== created.dish.id)];
-  const merged = withComputedStats(created.restaurant, nextDishes);
-  return restaurants.map((r, i) => (i === idx ? merged : r));
+
+  const idx = base.findIndex((r) => r.id === created.restaurant.id);
+  if (idx === -1) {
+    return [withComputedStats(created.restaurant, [created.dish]), ...base];
+  }
+  const existing = base[idx]!;
+  const nextDishes = [
+    created.dish,
+    ...existing.dishes.filter((d) => d.id !== created.dish.id && (!tempDishId || d.id !== tempDishId)),
+  ];
+  const mergedRestaurant: Restaurant = {
+    ...existing,
+    ...created.restaurant,
+    googleRating: created.restaurant.googleRating ?? existing.googleRating,
+    googleReviewCount: created.restaurant.googleReviewCount ?? existing.googleReviewCount,
+    googleUrl: created.restaurant.googleUrl ?? existing.googleUrl,
+    yelpRating: created.restaurant.yelpRating ?? existing.yelpRating,
+    yelpReviewCount: created.restaurant.yelpReviewCount ?? existing.yelpReviewCount,
+    yelpUrl: created.restaurant.yelpUrl ?? existing.yelpUrl,
+  };
+  const merged = withComputedStats(mergedRestaurant, nextDishes);
+  return base.map((r, i) => (i === idx ? merged : r));
 }
 
 /** Merges an updated dish into the in-memory list without a full refetch. */
@@ -56,16 +87,141 @@ export function mergeUpdatedDish(restaurants: RestaurantWithDishes[], updatedDis
   const existing = restaurants[idx]!;
   const nextDishes = existing.dishes.map((d) => (d.id === updatedDish.id ? updatedDish : d));
   const nextRestaurant: Restaurant = {
-    id: existing.id,
-    name: existing.name,
-    area: existing.area,
-    address: existing.address,
-    lat: existing.lat,
-    lng: existing.lng,
-    externalPlaceId: existing.externalPlaceId,
-    createdAt: existing.createdAt,
+    ...existing,
     updatedAt: Math.max(existing.updatedAt, updatedDish.updatedAt),
   };
   const merged = withComputedStats(nextRestaurant, nextDishes);
   return restaurants.map((r, i) => (i === idx ? merged : r));
+}
+
+/** Removes a deleted dish locally without a full refetch. */
+export function mergeDeletedDish(
+  restaurants: RestaurantWithDishes[],
+  restaurantId: string,
+  dishId: string,
+): RestaurantWithDishes[] {
+  return restaurants.map((r) => {
+    if (r.id !== restaurantId) return r;
+    const remaining = r.dishes.filter((d) => d.id !== dishId);
+    return withComputedStats(r, remaining);
+  });
+}
+
+/** Merges updated restaurant metadata locally without a full refetch. */
+export function mergeUpdatedRestaurant(
+  restaurants: RestaurantWithDishes[],
+  restaurantId: string,
+  patch: Partial<Restaurant>,
+): RestaurantWithDishes[] {
+  return restaurants.map((r) => {
+    if (r.id !== restaurantId) return r;
+    return withComputedStats({ ...r, ...patch }, r.dishes);
+  });
+}
+
+/** Removes a deleted restaurant locally without a full refetch. */
+export function mergeDeletedRestaurant(
+  restaurants: RestaurantWithDishes[],
+  restaurantId: string,
+): RestaurantWithDishes[] {
+  return restaurants.filter((r) => r.id !== restaurantId);
+}
+
+/** Applies enriched coordinates and Google/Yelp ratings to restaurants in memory. */
+export function mergeEnrichedRestaurants(
+  restaurants: RestaurantWithDishes[],
+  patches: EnrichedRestaurantPatch[],
+): RestaurantWithDishes[] {
+  if (patches.length === 0) return restaurants;
+  const byId = new Map(patches.map((p) => [p.id, p]));
+  let changed = false;
+  const next = restaurants.map((r) => {
+    const p = byId.get(r.id);
+    if (!p) return r;
+    changed = true;
+    return {
+      ...r,
+      lat: p.lat ?? r.lat,
+      lng: p.lng ?? r.lng,
+      address: p.address ?? r.address,
+      googleRating: p.googleRating ?? r.googleRating ?? null,
+      googleReviewCount: p.googleReviewCount ?? r.googleReviewCount ?? null,
+      googleUrl: p.googleUrl ?? r.googleUrl ?? null,
+      yelpRating: p.yelpRating ?? r.yelpRating ?? null,
+      yelpReviewCount: p.yelpReviewCount ?? r.yelpReviewCount ?? null,
+      yelpUrl: p.yelpUrl ?? r.yelpUrl ?? null,
+    };
+  });
+  return changed ? next : restaurants;
+}
+
+/** Replays pending offline outbox items onto a restaurant list so offline edits survive reloads. */
+export function applyOutboxToRestaurants(
+  restaurants: RestaurantWithDishes[],
+  items: OutboxItem[],
+  createBlobUrl: (blob: Blob) => string = (blob) =>
+    typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(blob) : '',
+): RestaurantWithDishes[] {
+  let state = restaurants;
+  for (const item of items) {
+    if (item.type === 'createDish') {
+      const targetId = item.payload.restaurantId ?? item.tempRestaurantId ?? `temp-place-${item.id}`;
+      const existingPlace = state.find((r) => r.id === targetId);
+      const place: Restaurant = existingPlace
+        ? { ...existingPlace, updatedAt: Math.max(existingPlace.updatedAt, item.createdAt) }
+        : {
+            id: targetId,
+            name: item.payload.restaurantName || item.placeName,
+            area: item.payload.restaurantArea || 'Unknown',
+            address: item.payload.restaurantAddress ?? null,
+            lat: item.payload.lat ?? null,
+            lng: item.payload.lng ?? null,
+            externalPlaceId: item.payload.externalPlaceId ?? null,
+            createdAt: item.createdAt,
+            updatedAt: item.createdAt,
+          };
+      const dish: Dish = {
+        id: item.tempDishId,
+        restaurantId: place.id,
+        name: item.payload.name,
+        rating: item.payload.rating,
+        notes: item.payload.notes ?? null,
+        photoUrl: item.photoBlob ? createBlobUrl(item.photoBlob) || null : null,
+        loggedBy: item.payload.loggedBy ?? null,
+        eatenAt: item.payload.eatenAt ?? item.createdAt,
+        createdAt: item.createdAt,
+        updatedAt: item.createdAt,
+      };
+      state = mergeCreatedDish(state, { dish, restaurant: place });
+    } else if (item.type === 'updateDish') {
+      const place = state.find((r) => r.id === item.restaurantId);
+      const existingDish = place?.dishes.find((d) => d.id === item.dishId);
+      if (existingDish) {
+        const nextPhotoUrl = item.photoBlob
+          ? createBlobUrl(item.photoBlob) || existingDish.photoUrl
+          : item.payload.removePhoto
+            ? null
+            : existingDish.photoUrl;
+        state = mergeUpdatedDish(state, {
+          ...existingDish,
+          name: item.payload.name !== undefined ? item.payload.name : existingDish.name,
+          rating: item.payload.rating !== undefined ? item.payload.rating : existingDish.rating,
+          notes: item.payload.notes !== undefined ? item.payload.notes : existingDish.notes,
+          loggedBy: item.payload.loggedBy !== undefined ? item.payload.loggedBy : existingDish.loggedBy,
+          photoUrl: nextPhotoUrl,
+          updatedAt: item.createdAt,
+        });
+      }
+    } else if (item.type === 'deleteDish') {
+      state = mergeDeletedDish(state, item.restaurantId, item.dishId);
+    } else if (item.type === 'updateRestaurant') {
+      state = mergeUpdatedRestaurant(state, item.restaurantId, {
+        ...item.payload,
+        updatedAt: item.createdAt,
+      });
+    } else if (item.type === 'deleteRestaurant') {
+      state = mergeDeletedRestaurant(state, item.restaurantId);
+    }
+  }
+  return state;
 }

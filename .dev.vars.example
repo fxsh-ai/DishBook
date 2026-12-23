@@ -4,5 +4,8 @@ FAMILY_PASSCODE=replace-with-family-passcode
 # Optional: set to your production Pages URL, e.g. https://your-name.pages.dev
 APP_ORIGIN=
 
-# Optional: if set, nearby restaurant lookup uses Google Places API instead of OpenStreetMap
+# Optional: if set, nearby restaurant lookup and Google ratings use Google Places API
 GOOGLE_PLACES_API_KEY=
+
+# Optional: if set, Yelp ratings are fetched via Yelp Fusion API
+YELP_API_KEY=

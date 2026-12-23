@@ -15,8 +15,31 @@ import { InstallPrompt } from '../components/display/InstallPrompt';
 import { Skeleton } from '../components/display/Skeleton';
 import { ThinkingPill } from '../components/motion/ThinkingPill';
 import { Toast } from '../components/overlays/Toast';
-import { ApiError, fetchRestaurants, fetchSession, logoutFamily } from '../domain/api';
-import { mergeCreatedDish, mergeUpdatedDish } from '../domain/dishMerge';
+import {
+  ApiError,
+  enrichRestaurantsBatch,
+  fetchRestaurants,
+  fetchSession,
+  logoutFamily,
+  type EnrichedRestaurantPatch,
+} from '../domain/api';
+import {
+  applyOutboxToRestaurants,
+  mergeCreatedDish,
+  mergeDeletedDish,
+  mergeDeletedRestaurant,
+  mergeEnrichedRestaurants,
+  mergeUpdatedDish,
+  mergeUpdatedRestaurant,
+} from '../domain/dishMerge';
+import {
+  loadCachedAuth,
+  loadCachedRestaurants,
+  loadOutbox,
+  saveCachedAuth,
+  saveCachedRestaurants,
+  type OutboxItem,
+} from '../domain/offlineStore';
 import { groupByRegion } from '../domain/regions';
 import {
   DRIVE_MINUTE_OPTIONS,
@@ -24,16 +47,19 @@ import {
   haversineMeters,
   type RestaurantWithDishes,
 } from '../domain/types';
-import { ArrowUp, Camera, ForkKnife, IconProvider, Plus, SignOut } from '../icons';
+import { ArrowUp, Camera, ForkKnife, IconProvider, ListBullets, MapTrifold, Plus, SignOut, WifiSlash } from '../icons';
 import { SWIPE_BACKDROP_ATTR, SWIPE_PAGE_ATTR, useEdgeSwipeBack, useRestaurantHistory, useSmoothScrollToTop } from './navigationHooks';
 import { PasscodeGate } from './PasscodeGate';
 import { QuickLogDrawer } from './QuickLogDrawer';
 import { RestaurantCard } from './RestaurantCard';
 import { RestaurantDetailView } from './RestaurantDetailView';
+import { RestaurantMapView } from './RestaurantMapView';
 import { useBackgroundSaves } from './useBackgroundSaves';
 
 const SORT = { recent: 'recent', rating: 'rating' } as const;
 type SortMode = (typeof SORT)[keyof typeof SORT];
+const VIEW = { list: 'list', map: 'map' } as const;
+type ViewMode = (typeof VIEW)[keyof typeof VIEW];
 type Coords = { lat: number; lng: number };
 
 const OTHER_RANGE = 'other';
@@ -227,6 +253,7 @@ function DishbookShell() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [sortMode, setSortMode] = useState<SortMode>(SORT.recent);
+  const [viewMode, setViewMode] = useState<ViewMode>(VIEW.list);
   const [driveRange, setDriveRange] = useState<string | null>(null);
   const [otherMinutes, setOtherMinutes] = useState(OTHER_MINUTES_DEFAULT);
   const [quickLog, setQuickLog] = useState<{ open: boolean; locked: RestaurantWithDishes | null }>({
@@ -235,6 +262,8 @@ function DishbookShell() {
   });
   const [showBackToTop, setShowBackToTop] = useState(false);
   const sortListRef = useRef<HTMLDivElement | null>(null);
+  const hasHydratedCacheRef = useRef(false);
+  const enrichStartedRef = useRef(false);
   const scrollToTop = useSmoothScrollToTop();
   const deferredQuery = useDeferredValue(query);
   const deferredSortMode = useDeferredValue(sortMode);
@@ -262,18 +291,37 @@ function DishbookShell() {
   const location = useUserCoords();
   const [activeRestaurantId, openRestaurant] = useRestaurantHistory();
 
+  // Persist restaurant list to IndexedDB whenever it changes so the app works completely offline.
+  useEffect(() => {
+    if (!hasHydratedCacheRef.current || authState !== 'ready') return;
+    void saveCachedRestaurants(restaurants);
+  }, [authState, restaurants]);
+
   const loadData = useCallback(async () => {
     setLoadingList(true);
     setLoadError(null);
     try {
-      const res = await fetchRestaurants();
-      setRestaurants(res.restaurants);
+      const [res, pendingOutbox] = await Promise.all([fetchRestaurants(), loadOutbox()]);
+      const merged =
+        pendingOutbox.length > 0 ? applyOutboxToRestaurants(res.restaurants, pendingOutbox) : res.restaurants;
+      hasHydratedCacheRef.current = true;
+      setRestaurants(merged);
+      void saveCachedRestaurants(merged);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
+        void saveCachedAuth(false);
         setAuthState('locked');
         return;
       }
-      setLoadError(err instanceof ApiError ? err.message : 'Could not load your restaurant log.');
+      // If we already have cached local data, stay quietly usable offline instead of showing a blocking error.
+      const cached = await loadCachedRestaurants();
+      if (cached && cached.length > 0) {
+        const pendingOutbox = await loadOutbox();
+        hasHydratedCacheRef.current = true;
+        setRestaurants(pendingOutbox.length > 0 ? applyOutboxToRestaurants(cached, pendingOutbox) : cached);
+      } else {
+        setLoadError(err instanceof ApiError ? err.message : 'Could not load your restaurant log.');
+      }
     } finally {
       setLoadingList(false);
     }
@@ -281,19 +329,41 @@ function DishbookShell() {
 
   useEffect(() => {
     let cancelled = false;
-    fetchSession()
-      .then((res) => {
+    void (async () => {
+      const [cachedAuth, cachedPlaces, pendingOutbox] = await Promise.all([
+        loadCachedAuth(),
+        loadCachedRestaurants(),
+        loadOutbox(),
+      ]);
+      if (cancelled) return;
+      if (cachedPlaces && cachedPlaces.length > 0) {
+        hasHydratedCacheRef.current = true;
+        setRestaurants(pendingOutbox.length > 0 ? applyOutboxToRestaurants(cachedPlaces, pendingOutbox) : cachedPlaces);
+      }
+      if (cachedAuth && typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setAuthState('ready');
+        return;
+      }
+
+      try {
+        const res = await fetchSession();
         if (cancelled) return;
         if (!res.configured) setAuthState('unconfigured');
         else if (res.authenticated) {
+          void saveCachedAuth(true);
           setAuthState('ready');
           if (new URLSearchParams(window.location.search).get('quicklog') === '1')
             setQuickLog({ open: true, locked: null });
-        } else setAuthState('locked');
-      })
-      .catch(() => {
-        if (!cancelled) setAuthState('locked');
-      });
+        } else {
+          void saveCachedAuth(false);
+          setAuthState('locked');
+        }
+      } catch {
+        if (cancelled) return;
+        // Offline launch: allow full local access if the family previously unlocked this device.
+        setAuthState(cachedAuth ? 'ready' : 'locked');
+      }
+    })();
     return () => {
       cancelled = true;
     };
@@ -314,15 +384,15 @@ function DishbookShell() {
     return () => window.removeEventListener('scroll', onScroll);
   }, [authState]);
 
-  // Gently warm the browser HTTP cache for card thumbnails in small batches so fast scrolling
-  // paints images immediately without flooding the network during first paint.
+  // Gently warm the browser/SW cache for dish photos in small batches so scrolling and offline browsing paint immediately.
   useEffect(() => {
     if (restaurants.length === 0 || typeof Image === 'undefined') return undefined;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return undefined;
     const urls: string[] = [];
     for (const r of restaurants) {
       let count = 0;
       for (const d of r.dishes) {
-        if (!d.photoUrl) continue;
+        if (!d.photoUrl || d.photoUrl.startsWith('blob:')) continue;
         urls.push(d.photoUrl);
         count += 1;
         if (count >= 3) break;
@@ -354,20 +424,26 @@ function DishbookShell() {
     };
   }, [restaurants]);
 
-  const regions = useMemo(() => {
+  const filteredPlaces = useMemo(() => {
     const q = deferredQuery.trim().toLowerCase();
     const list = sortPlaces(q ? restaurants.filter((r) => matchesQuery(r, q)) : restaurants, deferredSortMode);
     const minutes = driveRange === OTHER_RANGE ? otherMinutes : driveRange ? Number(driveRange) : null;
-    if (minutes === null || !location.coords) return groupByRegion(list, location.coords);
+    if (minutes === null || !location.coords) return list;
     const maxMeters = driveMinutesToMeters(minutes);
-    // A drive range is one flat list, in the chosen sort.
     const coords = location.coords;
-    const inRange = list.filter((place) => {
+    return list.filter((place) => {
       const meters = distanceTo(place, coords);
       return meters !== null && meters <= maxMeters;
     });
-    return inRange.length ? [{ key: 'drive', label: `Within ${minutes} min`, home: false, places: inRange }] : [];
   }, [restaurants, deferredQuery, deferredSortMode, driveRange, otherMinutes, location.coords]);
+
+  const regions = useMemo(() => {
+    const minutes = driveRange === OTHER_RANGE ? otherMinutes : driveRange ? Number(driveRange) : null;
+    if (minutes === null || !location.coords) return groupByRegion(filteredPlaces, location.coords);
+    return filteredPlaces.length
+      ? [{ key: 'drive', label: `Within ${minutes} min`, home: false, places: filteredPlaces }]
+      : [];
+  }, [filteredPlaces, driveRange, otherMinutes, location.coords]);
 
   const activeRestaurant = restaurants.find((r) => r.id === activeRestaurantId) ?? null;
 
@@ -377,17 +453,96 @@ function DishbookShell() {
     },
     [openRestaurant],
   );
-  const handleDishCreated = useCallback((created: Parameters<typeof mergeCreatedDish>[1]) => {
-    setRestaurants((prev) => mergeCreatedDish(prev, created));
+  const handleOptimisticApply = useCallback((item: OutboxItem) => {
+    hasHydratedCacheRef.current = true;
+    setRestaurants((prev) => applyOutboxToRestaurants(prev, [item]));
   }, []);
+  const handleOutboxLoaded = useCallback((items: OutboxItem[]) => {
+    if (items.length === 0) return;
+    setRestaurants((prev) => (prev.length > 0 ? applyOutboxToRestaurants(prev, items) : prev));
+  }, []);
+  const handleDishCreated = useCallback(
+    (
+      created: Parameters<typeof mergeCreatedDish>[1],
+      tempIds?: Parameters<typeof mergeCreatedDish>[2],
+    ) => {
+      setRestaurants((prev) => mergeCreatedDish(prev, created, tempIds));
+    },
+    [],
+  );
   const handleDishUpdated = useCallback((dish: Parameters<typeof mergeUpdatedDish>[1]) => {
     setRestaurants((prev) => mergeUpdatedDish(prev, dish));
   }, []);
+  const handleDishDeleted = useCallback((restaurantId: string, dishId: string) => {
+    setRestaurants((prev) => mergeDeletedDish(prev, restaurantId, dishId));
+  }, []);
+  const handleRestaurantUpdated = useCallback((restaurant: Parameters<typeof mergeUpdatedRestaurant>[2] & { id: string }) => {
+    setRestaurants((prev) => mergeUpdatedRestaurant(prev, restaurant.id, restaurant));
+  }, []);
+  const handleRestaurantDeleted = useCallback((restaurantId: string) => {
+    setRestaurants((prev) => mergeDeletedRestaurant(prev, restaurantId));
+  }, []);
+  const handlePlaceEnriched = useCallback((patch: EnrichedRestaurantPatch) => {
+    setRestaurants((prev) => mergeEnrichedRestaurants(prev, [patch]));
+  }, []);
+  const handleAuthExpired = useCallback(() => {
+    void saveCachedAuth(false);
+    setAuthState('locked');
+  }, []);
+
   const backgroundSaves = useBackgroundSaves({
+    onOptimisticApply: handleOptimisticApply,
+    onOutboxLoaded: handleOutboxLoaded,
     onDishCreated: handleDishCreated,
     onDishUpdated: handleDishUpdated,
+    onDishDeleted: handleDishDeleted,
+    onRestaurantUpdated: handleRestaurantUpdated,
+    onRestaurantDeleted: handleRestaurantDeleted,
     onViewPlace: openPlace,
+    onAuthExpired: handleAuthExpired,
   });
+
+  // Lazily enrich places missing map coordinates or Google/Yelp ratings in small background batches when online.
+  useEffect(() => {
+    if (authState !== 'ready' || !backgroundSaves.isOnline || restaurants.length === 0) return undefined;
+    if (enrichStartedRef.current) return undefined;
+    const needsAny = restaurants.some(
+      (r) =>
+        !r.id.startsWith('temp-') &&
+        (r.lat === null || r.lng === null || (r.googleRating === undefined && r.yelpRating === undefined)),
+    );
+    if (!needsAny) return undefined;
+    enrichStartedRef.current = true;
+
+    let cancelled = false;
+    const runBatch = async (batchesLeft: number) => {
+      if (cancelled || batchesLeft <= 0) return;
+      try {
+        const res = await enrichRestaurantsBatch();
+        if (cancelled) return;
+        if (res.updated.length > 0) {
+          setRestaurants((prev) => mergeEnrichedRestaurants(prev, res.updated));
+        }
+        if (res.remaining > 0 && res.updated.length > 0) {
+          window.setTimeout(() => {
+            void runBatch(batchesLeft - 1);
+          }, 1500);
+        }
+      } catch {
+        // Enrichment is strictly best-effort; ignore offline or transient errors.
+      }
+    };
+
+    const timer = window.setTimeout(() => {
+      void runBatch(4);
+    }, 1200);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [authState, backgroundSaves.isOnline, restaurants]);
+
   const goBack = useCallback(() => {
     openRestaurant(null);
   }, [openRestaurant]);
@@ -409,6 +564,13 @@ function DishbookShell() {
     activateCustomMinutes();
   }
 
+  function handleViewModeChange(next: ViewMode) {
+    setViewMode(next);
+    if (next === VIEW.map && !location.coords) {
+      location.request();
+    }
+  }
+
   const openQuickLog = useCallback((locked: RestaurantWithDishes | null = null) => {
     setQuickLog({ open: true, locked });
   }, []);
@@ -416,6 +578,7 @@ function DishbookShell() {
   async function handleSignOut() {
     try {
       await logoutFamily();
+      void saveCachedAuth(false);
       setAuthState('locked');
       openRestaurant(null);
     } catch (err) {
@@ -433,10 +596,20 @@ function DishbookShell() {
   }
 
   if (authState === 'locked' || authState === 'unconfigured') {
-    return <PasscodeGate configured={authState !== 'unconfigured'} onUnlocked={() => setAuthState('ready')} />;
+    return (
+      <PasscodeGate
+        configured={authState !== 'unconfigured'}
+        onUnlocked={() => {
+          void saveCachedAuth(true);
+          setAuthState('ready');
+        }}
+      />
+    );
   }
 
-  const empty = regions.length === 0;
+  const empty = filteredPlaces.length === 0;
+  const showSavingPill = backgroundSaves.pendingCount > 0 && backgroundSaves.isOnline;
+  const showOfflinePill = !backgroundSaves.isOnline;
 
   return (
     <div className="dl-shell">
@@ -446,27 +619,39 @@ function DishbookShell() {
               <img src="/icons/icon-192.png" alt="" className="dl-brand-icon" />
               <h1 className="dl-brand-title">Dishbook</h1>
             </div>
-            <IconButton
-              icon={<SignOut size={20} />}
-              label="Lock app"
-              variant="plain"
-              onClick={() => void handleSignOut()}
-            />
+            <div className="dl-topbar-actions">
+              <Button
+                variant={viewMode === VIEW.map ? 'primary' : 'secondary'}
+                size="sm"
+                icon={viewMode === VIEW.map ? <ListBullets size={17} /> : <MapTrifold size={17} />}
+                onClick={() => handleViewModeChange(viewMode === VIEW.map ? VIEW.list : VIEW.map)}
+              >
+                {viewMode === VIEW.map ? 'List' : 'Map'}
+              </Button>
+              <IconButton
+                icon={<SignOut size={20} />}
+                label="Lock app"
+                variant="plain"
+                onClick={() => void handleSignOut()}
+              />
+            </div>
           </header>
 
           <InstallPrompt appName="Dishbook" />
 
           <section className="dl-controls" aria-label="Search and sort">
             <SearchInput value={query} onChange={setQuery} label="Search restaurant, city, or dish" />
-            <SegmentedToggle<SortMode>
-              ariaLabel="Sort places"
-              value={sortMode}
-              onChange={setSortMode}
-              options={[
-                { value: 'recent', label: 'Recent' },
-                { value: 'rating', label: 'Top rated' },
-              ]}
-            />
+            {viewMode === VIEW.list && (
+              <SegmentedToggle<SortMode>
+                ariaLabel="Sort places"
+                value={sortMode}
+                onChange={setSortMode}
+                options={[
+                  { value: 'recent', label: 'Recent' },
+                  { value: 'rating', label: 'Top rated' },
+                ]}
+              />
+            )}
             <div className="dl-drive-row">
               <FilterChipGroup
                 label="Within a drive"
@@ -516,6 +701,14 @@ function DishbookShell() {
               <Skeleton shape="block" />
               <Skeleton shape="block" />
             </div>
+          ) : viewMode === VIEW.map ? (
+            <RestaurantMapView
+              places={filteredPlaces}
+              userCoords={location.coords}
+              onRequestLocation={location.request}
+              onOpenPlace={openPlace}
+              isOnline={backgroundSaves.isOnline}
+            />
           ) : empty ? (
             <EmptyState
               icon={<ForkKnife size={28} />}
@@ -586,10 +779,12 @@ function DishbookShell() {
               onBack={requestClose}
               onDataChanged={() => void loadData()}
               onEnqueueDishUpdate={backgroundSaves.enqueueUpdate}
-              onRestaurantDeleted={() => {
-                goBack();
-                void loadData();
-              }}
+              onEnqueueDishDelete={backgroundSaves.enqueueDeleteDish}
+              onEnqueueRestaurantUpdate={backgroundSaves.enqueueUpdateRestaurant}
+              onEnqueueRestaurantDelete={backgroundSaves.enqueueDeleteRestaurant}
+              onPlaceEnriched={handlePlaceEnriched}
+              isOnline={backgroundSaves.isOnline}
+              onRestaurantDeleted={goBack}
             />
           )}
         </DetailOverlayFrame>
@@ -597,7 +792,7 @@ function DishbookShell() {
 
       <div className="dl-save-banner-wrap" aria-live="polite">
         <AnimatePresence initial={false}>
-          {backgroundSaves.pendingCount > 0 && (
+          {showSavingPill ? (
             <Presence key="saving-pill" kind="leaf">
               <ThinkingPill
                 className="dl-save-pill"
@@ -608,7 +803,18 @@ function DishbookShell() {
                 }
               />
             </Presence>
-          )}
+          ) : showOfflinePill ? (
+            <Presence key="offline-pill" kind="leaf">
+              <span role="status" className="dl-offline-pill">
+                <WifiSlash size={15} weight="bold" aria-hidden="true" />
+                <span>
+                  {backgroundSaves.pendingCount > 0
+                    ? `Offline · ${backgroundSaves.pendingCount} saved on device`
+                    : 'Offline · Saved locally'}
+                </span>
+              </span>
+            </Presence>
+          ) : null}
         </AnimatePresence>
       </div>
 
@@ -623,7 +829,7 @@ function DishbookShell() {
           Log dish
         </Button>
         <AnimatePresence initial={false}>
-          {showBackToTop && !activeRestaurant && (
+          {showBackToTop && !activeRestaurant && viewMode === VIEW.list && (
             <Presence
               key="back-to-top"
               kind="leaf"

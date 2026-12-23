@@ -163,4 +163,38 @@ describe('QuickLogDrawer', () => {
     });
     expect(await job.photoPromise).toBeInstanceOf(Blob);
   });
+
+  it('auto-saves a mid-note draft when closing the drawer without tapping Save', async () => {
+    const onOpenChange = vi.fn();
+    const onEnqueueSave = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <Toast.Provider>
+        <QuickLogDrawer
+          open
+          onOpenChange={onOpenChange}
+          restaurants={[tavern]}
+          lockedRestaurant={tavern}
+          onDishSaved={() => {}}
+          onViewPlace={() => {}}
+          onEnqueueSave={onEnqueueSave}
+        />
+      </Toast.Provider>,
+    );
+
+    await user.type(screen.getByLabelText('Note'), 'Crispy fries, get again');
+    await user.click(screen.getByRole('button', { name: 'Close quick log' }));
+
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(onEnqueueSave).toHaveBeenCalledTimes(1);
+    expect(onEnqueueSave.mock.calls[0]?.[0]).toMatchObject({
+      autoSaved: true,
+      payload: {
+        restaurantId: tavern.id,
+        notes: 'Crispy fries, get again',
+        rating: null,
+      },
+    });
+  });
 });

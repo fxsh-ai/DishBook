@@ -2,6 +2,7 @@ import type { Env } from './env.ts';
 import { normalizeRestaurantName } from './geo.ts';
 
 const BACKFILL_KEY = 'note_dates_backfill_v1';
+const TRUE_FOOD_FIX_KEY = 'note_dates_backfill_v2_truefood';
 
 /** Noon US Eastern (17:00 UTC) so local date formatting always lands on the exact calendar date. */
 function easternNoonUtc(year: number, month: number, day: number): number {
@@ -62,7 +63,7 @@ export const NOTE_DATE_ENTRIES: NoteDateEntry[] = [
   { match: ['kokoro ramen'], timestamp: easternNoonUtc(2025, 10, 24) },
   { match: ['t swirl cr pe', 't swirl crepe', 'tswirl crepe'], timestamp: easternNoonUtc(2025, 10, 4) },
   { match: ['rey sol'], timestamp: easternNoonUtc(2025, 9, 28) },
-  { match: ['true food kitchen'], timestamp: easternNoonUtc(2025, 9, 25) },
+  { match: ['true food kitchen', 'true food'], timestamp: easternNoonUtc(2025, 9, 27) },
   { match: ['taco caballito'], timestamp: easternNoonUtc(2025, 8, 25) },
   { match: ['fiesta bowl'], timestamp: easternNoonUtc(2025, 8, 21) },
   { match: ['ora'], timestamp: easternNoonUtc(2025, 5, 25) },
@@ -115,16 +116,21 @@ const appliedDbs = new WeakSet<D1Database>();
 
 /**
  * Applies the one-time Apple Notes date backfill to existing seeded restaurants and dishes.
- * Guarded by an `app_meta` marker row in D1 so it runs at most once per database.
+ * Guarded by `app_meta` marker rows in D1 so each pass runs at most once per database.
  */
 export async function ensureNoteDatesBackfilled(env: Env): Promise<void> {
   if (appliedDbs.has(env.DB)) return;
 
+  let v1Done = false;
+  let v2Done = false;
   try {
-    const existing = await env.DB.prepare('SELECT value FROM app_meta WHERE key = ?')
-      .bind(BACKFILL_KEY)
-      .first<{ value: string }>();
-    if (existing) {
+    const [v1, v2] = await Promise.all([
+      env.DB.prepare('SELECT value FROM app_meta WHERE key = ?').bind(BACKFILL_KEY).first<{ value: string }>(),
+      env.DB.prepare('SELECT value FROM app_meta WHERE key = ?').bind(TRUE_FOOD_FIX_KEY).first<{ value: string }>(),
+    ]);
+    v1Done = Boolean(v1);
+    v2Done = Boolean(v2);
+    if (v1Done && v2Done) {
       appliedDbs.add(env.DB);
       return;
     }
@@ -138,19 +144,29 @@ export async function ensureNoteDatesBackfilled(env: Env): Promise<void> {
 
   const { results } = await env.DB.prepare('SELECT id, name FROM restaurants').all<{ id: string; name: string }>();
   const statements: D1PreparedStatement[] = [];
+  const nowStr = String(Date.now());
 
-  for (const r of results ?? []) {
-    const ts = resolveNoteDateForRestaurant(r.name);
-    if (ts === null) continue;
-    statements.push(env.DB.prepare('UPDATE dishes SET eaten_at = ? WHERE restaurant_id = ?').bind(ts, r.id));
-    statements.push(env.DB.prepare('UPDATE restaurants SET updated_at = ? WHERE id = ?').bind(ts, r.id));
+  if (!v1Done) {
+    for (const r of results ?? []) {
+      const ts = resolveNoteDateForRestaurant(r.name);
+      if (ts === null) continue;
+      statements.push(env.DB.prepare('UPDATE dishes SET eaten_at = ? WHERE restaurant_id = ?').bind(ts, r.id));
+      statements.push(env.DB.prepare('UPDATE restaurants SET updated_at = ? WHERE id = ?').bind(ts, r.id));
+    }
+    statements.push(env.DB.prepare('INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)').bind(BACKFILL_KEY, nowStr));
+  } else if (!v2Done) {
+    const trueFoodTs = easternNoonUtc(2025, 9, 27);
+    for (const r of results ?? []) {
+      const norm = normalizeRestaurantName(stripDiacritics(r.name));
+      if (norm === 'true food kitchen' || norm.startsWith('true food ')) {
+        statements.push(env.DB.prepare('UPDATE dishes SET eaten_at = ? WHERE restaurant_id = ?').bind(trueFoodTs, r.id));
+        statements.push(env.DB.prepare('UPDATE restaurants SET updated_at = ? WHERE id = ?').bind(trueFoodTs, r.id));
+      }
+    }
   }
 
   statements.push(
-    env.DB.prepare('INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)').bind(
-      BACKFILL_KEY,
-      String(Date.now()),
-    ),
+    env.DB.prepare('INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)').bind(TRUE_FOOD_FIX_KEY, nowStr),
   );
 
   try {

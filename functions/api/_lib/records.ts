@@ -1,4 +1,5 @@
 import type { Env } from './env.ts';
+import { mapExternalRatingRow, type ExternalRatingRow } from './externalRatings.ts';
 import { normalizeRestaurantName } from './geo.ts';
 
 export interface DishRow {
@@ -49,6 +50,12 @@ export interface RestaurantDto {
   lat: number | null;
   lng: number | null;
   externalPlaceId: string | null;
+  googleRating?: number | null;
+  googleReviewCount?: number | null;
+  googleUrl?: string | null;
+  yelpRating?: number | null;
+  yelpReviewCount?: number | null;
+  yelpUrl?: string | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -76,7 +83,8 @@ export function mapDishRow(row: DishRow): DishDto {
   };
 }
 
-export function mapRestaurantRow(row: RestaurantRow): RestaurantDto {
+export function mapRestaurantRow(row: RestaurantRow, ext?: ExternalRatingRow | null): RestaurantDto {
+  const ratings = mapExternalRatingRow(ext);
   return {
     id: row.id,
     name: row.name,
@@ -85,12 +93,17 @@ export function mapRestaurantRow(row: RestaurantRow): RestaurantDto {
     lat: row.lat,
     lng: row.lng,
     externalPlaceId: row.external_place_id,
+    ...ratings,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
 }
 
-export function attachDishesToRestaurant(row: RestaurantRow, dishRows: DishRow[]): RestaurantWithDishesDto {
+export function attachDishesToRestaurant(
+  row: RestaurantRow,
+  dishRows: DishRow[],
+  ext?: ExternalRatingRow | null,
+): RestaurantWithDishesDto {
   const dishes = dishRows.map(mapDishRow);
   const dishCount = dishes.length;
   let avgRating: number | null = null;
@@ -114,7 +127,7 @@ export function attachDishesToRestaurant(row: RestaurantRow, dishRows: DishRow[]
   }
 
   return {
-    ...mapRestaurantRow(row),
+    ...mapRestaurantRow(row, ext),
     dishCount,
     avgRating,
     topRating,

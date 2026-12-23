@@ -13,7 +13,15 @@ import { useInField } from '../forms/Field';
 function ClearButton({ onClear }: { onClear: () => void }) {
   const presence = usePresenceMotion('leaf');
   return (
-    <motion.button {...presence} type="button" aria-label="Clear search" onClick={onClear} className="search-input-clear">
+    <motion.button
+      {...presence}
+      type="button"
+      aria-label="Clear search"
+      onMouseDown={(e) => e.preventDefault()}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={onClear}
+      className="search-input-clear"
+    >
       <XCircle size={16} aria-hidden="true" />
     </motion.button>
   );
@@ -35,6 +43,7 @@ export function SearchInput({ value, onChange, label = 'Search...', style, input
   const isDisabled = disabled || inField?.disabled;
   const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const handleClear = () => {
+    if (!value) return;
     onChange('');
     inputRef.current?.focus();
   };

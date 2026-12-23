@@ -283,7 +283,14 @@ describe('DishbookApp end-to-end UI flows', () => {
       if (url.endsWith('/api/auth/session')) {
         return Promise.resolve(new Response(JSON.stringify({ authenticated: true, configured: true }), { status: 200 }));
       }
-      if (url.includes('/api/restaurants')) {
+      if (url.includes('/ratings')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ id: 'r-1', lat: 40.7272, lng: -73.9866, address: '342 E 6th St' }), {
+            status: 200,
+          }),
+        );
+      }
+      if (url.endsWith('/api/restaurants')) {
         restaurantsFetchCount += 1;
         return Promise.resolve(
           new Response(
@@ -351,5 +358,83 @@ describe('DishbookApp end-to-end UI flows', () => {
     await waitFor(() => expect(screen.queryByText(/Don't close app/i)).not.toBeInTheDocument());
     expect(await screen.findByText('Photos & notes (1)')).toBeInTheDocument();
     expect(restaurantsFetchCount).toBe(1);
+  });
+
+  it('shows Google and Yelp ratings and opens places from the interactive Map view', async () => {
+    const placeWithRatings = {
+      id: 'r-map-1',
+      name: 'Raku',
+      area: 'East Village',
+      address: '342 E 6th St',
+      lat: 40.7272,
+      lng: -73.9866,
+      externalPlaceId: null,
+      googleRating: 4.7,
+      googleReviewCount: 1850,
+      googleUrl: 'https://maps.google.com/?q=Raku',
+      yelpRating: 4.6,
+      yelpReviewCount: 940,
+      yelpUrl: 'https://www.yelp.com/biz/raku',
+      createdAt: 1000,
+      updatedAt: 2000,
+      dishCount: 1,
+      avgRating: 5,
+      topRating: 5,
+      lastEatenAt: 2000,
+      dishes: [
+        {
+          id: 'd-1',
+          restaurantId: 'r-map-1',
+          name: 'Niku Udon',
+          rating: 5,
+          notes: 'Rich broth',
+          photoUrl: null,
+          loggedBy: null,
+          eatenAt: 2000,
+          createdAt: 2000,
+          updatedAt: 2000,
+        },
+      ],
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url.endsWith('/api/auth/session')) {
+        return Promise.resolve(new Response(JSON.stringify({ authenticated: true, configured: true }), { status: 200 }));
+      }
+      if (url.includes('/api/restaurants/enrich')) {
+        return Promise.resolve(new Response(JSON.stringify({ updated: [], remaining: 0 }), { status: 200 }));
+      }
+      if (url.includes('/api/restaurants')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              restaurants: [placeWithRatings],
+              areas: [{ area: 'East Village', restaurantCount: 1, dishCount: 1 }],
+              totalRestaurants: 1,
+              totalDishes: 1,
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify({ error: 'Not found' }), { status: 404 }));
+    });
+
+    const user = userEvent.setup();
+    render(<DishbookApp />);
+
+    expect(await screen.findByText('Google 4.7')).toBeInTheDocument();
+    expect(screen.getByText('Yelp 4.6')).toBeInTheDocument();
+
+    // Switch to Map view, click the pin, and open the restaurant from the preview card
+    await user.click(screen.getByRole('button', { name: 'Map' }));
+    expect(screen.getByText(/1 place on map/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Raku, rated 5 out of 5/i }));
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+
+    expect(await screen.findByRole('button', { name: 'Back to restaurants' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Google 4\.7/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Yelp 4\.6/i })).toBeInTheDocument();
   });
 });

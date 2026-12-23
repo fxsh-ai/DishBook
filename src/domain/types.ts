@@ -19,6 +19,12 @@ export interface Restaurant {
   lat: number | null;
   lng: number | null;
   externalPlaceId: string | null;
+  googleRating?: number | null;
+  googleReviewCount?: number | null;
+  googleUrl?: string | null;
+  yelpRating?: number | null;
+  yelpReviewCount?: number | null;
+  yelpUrl?: string | null;
   createdAt: number;
   updatedAt: number;
 }

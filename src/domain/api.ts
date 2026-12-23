@@ -176,3 +176,45 @@ export function updateRestaurant(
 export function deleteRestaurant(id: string): Promise<{ deleted: boolean; id: string }> {
   return requestJson(`/api/restaurants/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
+
+export interface EnrichedRestaurantPatch {
+  id: string;
+  lat: number | null;
+  lng: number | null;
+  address: string | null;
+  googleRating: number | null;
+  googleReviewCount: number | null;
+  googleUrl: string | null;
+  yelpRating: number | null;
+  yelpReviewCount: number | null;
+  yelpUrl: string | null;
+}
+
+export function enrichRestaurantRatings(
+  id: string,
+  force = false,
+): Promise<EnrichedRestaurantPatch & { googleConfigured: boolean; yelpConfigured: boolean }> {
+  return requestJson(`/api/restaurants/${encodeURIComponent(id)}/ratings${force ? '?force=1' : ''}`, {
+    method: 'POST',
+  });
+}
+
+export function saveRestaurantRatings(
+  id: string,
+  payload: { googleRating?: number | null; yelpRating?: number | null },
+): Promise<{ id: string; googleRating: number | null; yelpRating: number | null }> {
+  return requestJson(`/api/restaurants/${encodeURIComponent(id)}/ratings`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function enrichRestaurantsBatch(): Promise<{
+  updated: EnrichedRestaurantPatch[];
+  remaining: number;
+  googleConfigured: boolean;
+  yelpConfigured: boolean;
+}> {
+  return requestJson('/api/restaurants/enrich', { method: 'POST' });
+}

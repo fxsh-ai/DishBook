@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { requireFamilySession } from '../_lib/auth.ts';
 import type { Env } from '../_lib/env.ts';
+import { readAllExternalRatings } from '../_lib/externalRatings.ts';
 import { jsonResponse, readJsonBody, verifySameOrigin } from '../_lib/http.ts';
 import { ensureNoteDatesBackfilled } from '../_lib/noteDateBackfill.ts';
 import {
@@ -33,9 +34,10 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const minRatingRaw = Number(url.searchParams.get('minRating') ?? '0');
   const minRating = Number.isInteger(minRatingRaw) && minRatingRaw >= 1 && minRatingRaw <= 5 ? minRatingRaw : 0;
 
-  const [restaurantResult, dishResult] = await Promise.all([
+  const [restaurantResult, dishResult, ratingsMap] = await Promise.all([
     env.DB.prepare('SELECT * FROM restaurants ORDER BY updated_at DESC').all<RestaurantRow>(),
     env.DB.prepare('SELECT * FROM dishes ORDER BY rating DESC, eaten_at DESC').all<DishRow>(),
+    readAllExternalRatings(env),
   ]);
 
   const allRestaurants = restaurantResult.results ?? [];
@@ -62,7 +64,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     }
   }
 
-  let hydrated = allRestaurants.map((r) => attachDishesToRestaurant(r, dishesByRestaurant.get(r.id) ?? []));
+  let hydrated = allRestaurants.map((r) =>
+    attachDishesToRestaurant(r, dishesByRestaurant.get(r.id) ?? [], ratingsMap.get(r.id)),
+  );
 
   if (areaFilter) {
     hydrated = hydrated.filter((r) => r.area.toLowerCase() === areaFilter);

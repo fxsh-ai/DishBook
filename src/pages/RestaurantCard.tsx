@@ -3,6 +3,7 @@ import { GlassCard } from '../components/common/GlassCard';
 import { PressableCard } from '../components/common/PressableCard';
 import { Badge } from '../components/display/Badge';
 import { formatDriveEstimate, formatShortDate, getRatingDefinition, type RestaurantWithDishes } from '../domain/types';
+import { ExternalRatingsRow } from './ExternalRatingsRow';
 
 const DISH_PILLS_MAX = 3;
 const STRIP_DRAG_PX = 6;
@@ -51,6 +52,7 @@ export const RestaurantCard = memo(function RestaurantCard({
               </>
             )}
           </div>
+          <ExternalRatingsRow restaurant={place} mode="compact" />
         </div>
         {topDef && (
           <Badge tone={topDef.tone} variant="soft">

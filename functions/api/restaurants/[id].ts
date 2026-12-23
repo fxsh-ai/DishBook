@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { requireFamilySession } from '../_lib/auth.ts';
 import type { Env } from '../_lib/env.ts';
+import { deleteExternalRating, readExternalRating } from '../_lib/externalRatings.ts';
 import { normalizeRestaurantName } from '../_lib/geo.ts';
 import { errorResponse, jsonResponse, readJsonBody, verifySameOrigin } from '../_lib/http.ts';
 import { deletePhotosForRestaurant } from '../_lib/photoStore.ts';
@@ -35,13 +36,14 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params })
   const row = await env.DB.prepare('SELECT * FROM restaurants WHERE id = ?').bind(id).first<RestaurantRow>();
   if (!row) return errorResponse('Restaurant not found', 404);
 
-  const dishRes = await env.DB.prepare(
-    'SELECT * FROM dishes WHERE restaurant_id = ? ORDER BY rating DESC, eaten_at DESC',
-  )
-    .bind(id)
-    .all<DishRow>();
+  const [dishRes, extRating] = await Promise.all([
+    env.DB.prepare('SELECT * FROM dishes WHERE restaurant_id = ? ORDER BY rating DESC, eaten_at DESC')
+      .bind(id)
+      .all<DishRow>(),
+    readExternalRating(env, id),
+  ]);
 
-  return jsonResponse({ restaurant: attachDishesToRestaurant(row, dishRes.results ?? []) });
+  return jsonResponse({ restaurant: attachDishesToRestaurant(row, dishRes.results ?? [], extRating) });
 };
 
 export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params }) => {
@@ -89,7 +91,8 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     updated_at: now,
   };
 
-  return jsonResponse({ restaurant: mapRestaurantRow(updated) });
+  const extRating = await readExternalRating(env, id);
+  return jsonResponse({ restaurant: mapRestaurantRow(updated, extRating) });
 };
 
 export const onRequestDelete: PagesFunction<Env> = async ({ request, env, params }) => {
@@ -108,6 +111,7 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env, params
   if (!existing) return errorResponse('Restaurant not found', 404);
 
   await deletePhotosForRestaurant(env, id);
+  await deleteExternalRating(env, id);
   await env.DB.prepare('DELETE FROM dishes WHERE restaurant_id = ?').bind(id).run();
   await env.DB.prepare('DELETE FROM restaurants WHERE id = ?').bind(id).run();
 
