@@ -1016,9 +1016,6 @@ body {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  /* Tuned dark cartography filter: converts OpenStreetMap daylight tiles into deep slate land,
-     midnight navy water, muted dark-forest parks, and crisp soft-silver road labels. */
-  filter: invert(100%) hue-rotate(192deg) brightness(0.88) contrast(0.95) saturate(0.72);
 }
 
 .dl-map-tile {
@@ -1028,8 +1025,13 @@ body {
   display: block;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 200ms var(--ease-out);
+  transition: opacity 180ms var(--ease-out);
   will-change: transform, opacity;
+}
+
+.dl-map-tile--back {
+  opacity: 1;
+  transition: none;
 }
 
 .dl-map-tile[data-loaded='true'] {

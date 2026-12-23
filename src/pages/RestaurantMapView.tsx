@@ -6,7 +6,6 @@ import {
   useRef,
   useState,
   type PointerEvent,
-  type WheelEvent,
 } from 'react';
 import { AnimatePresence, motion, type PanInfo } from 'motion/react';
 import { Button } from '../components/common/Button';
@@ -27,9 +26,9 @@ const MAX_ZOOM = 18;
 const DEFAULT_CENTER = { lat: 40.96, lng: -74.08 };
 const DEFAULT_ZOOM = 11;
 const TILE_OVERSCAN = 1;
-const INERTIA_DECAY_MS = 190;
+const INERTIA_DECAY_MS = 185;
 const INERTIA_STOP_SPEED = 0.03;
-const FLY_DURATION_MS = 380;
+const FLY_DURATION_MS = 340;
 const PREVIEW_SWIPE_DISMISS_PX = 42;
 
 const PREVIEW_SPRING = { type: 'spring', stiffness: 420, damping: 32, mass: 0.85 } as const;
@@ -46,6 +45,22 @@ interface Camera {
   lat: number;
   lng: number;
   zoom: number;
+}
+
+interface StageTransform {
+  dx: number;
+  dy: number;
+  scale: number;
+  originX: number;
+  originY: number;
+}
+
+interface TileSpec {
+  key: string;
+  tx: number;
+  ty: number;
+  z: number;
+  url: string;
 }
 
 export interface RestaurantMapViewProps {
@@ -84,7 +99,7 @@ function easeOutCubic(t: number): number {
 
 function computeBoundsView(points: Coords[], width: number, height: number): Camera {
   if (points.length === 0) return { ...DEFAULT_CENTER, zoom: DEFAULT_ZOOM };
-  if (points.length === 1) return { ...points[0]!, zoom: 14 };
+  if (points.length === 1) return { ...points[0]!, zoom: 13.5 };
 
   let minLat = Infinity;
   let maxLat = -Infinity;
@@ -102,7 +117,7 @@ function computeBoundsView(points: Coords[], width: number, height: number): Cam
   const padH = Math.max(120, height - 170);
 
   let bestZoom = DEFAULT_ZOOM;
-  for (let z = 15; z >= MIN_ZOOM; z -= 0.5) {
+  for (let z = 14.5; z >= MIN_ZOOM; z -= 0.5) {
     const nw = project(maxLat, minLng, z);
     const se = project(minLat, maxLng, z);
     if (Math.abs(se.x - nw.x) <= padW && Math.abs(se.y - nw.y) <= padH) {
@@ -110,18 +125,51 @@ function computeBoundsView(points: Coords[], width: number, height: number): Cam
       break;
     }
   }
-  return { ...center, zoom: Math.max(MIN_ZOOM, Math.min(15, bestZoom)) };
-}
-
-function tileUrl(z: number, x: number, y: number): string {
-  const maxTile = 2 ** z;
-  const wrappedX = ((x % maxTile) + maxTile) % maxTile;
-  return `https://tile.openstreetmap.org/${z}/${wrappedX}/${y}.png`;
+  return { ...center, zoom: Math.max(MIN_ZOOM, Math.min(14.5, bestZoom)) };
 }
 
 /**
- * Dark-mode open-source OpenStreetMap view with GPU-locked stage panning/pinching,
- * inertia momentum glide, animated fly-to transitions, photo pins, and a swipeable preview card.
+ * Clean minimalist dark cartography built on open-source OpenStreetMap data (CARTO Dark Matter @2x).
+ * Suppresses residential road clutter and POI noise so restaurant pins and neighborhoods read effortlessly.
+ */
+function tileUrl(z: number, x: number, y: number): string {
+  const maxTile = 2 ** z;
+  const wrappedX = ((x % maxTile) + maxTile) % maxTile;
+  const sub = ['a', 'b', 'c', 'd'][Math.abs(wrappedX + y) % 4];
+  return `https://${sub}.basemaps.cartocdn.com/dark_all/${z}/${wrappedX}/${y}@2x.png`;
+}
+
+function computeTileList(cam: Camera, tileZ: number, width: number, height: number): TileSpec[] {
+  const tileScale = 2 ** (cam.zoom - tileZ);
+  const centerAtTileZ = project(cam.lat, cam.lng, tileZ);
+  const halfWInTileZ = width / (2 * tileScale);
+  const halfHInTileZ = height / (2 * tileScale);
+  const minTileX = Math.floor((centerAtTileZ.x - halfWInTileZ) / TILE_SIZE) - TILE_OVERSCAN;
+  const maxTileX = Math.floor((centerAtTileZ.x + halfWInTileZ) / TILE_SIZE) + TILE_OVERSCAN;
+  const minTileY = Math.max(0, Math.floor((centerAtTileZ.y - halfHInTileZ) / TILE_SIZE) - TILE_OVERSCAN);
+  const maxTileY = Math.min(
+    2 ** tileZ - 1,
+    Math.floor((centerAtTileZ.y + halfHInTileZ) / TILE_SIZE) + TILE_OVERSCAN,
+  );
+
+  const list: TileSpec[] = [];
+  for (let tx = minTileX; tx <= maxTileX; tx += 1) {
+    for (let ty = minTileY; ty <= maxTileY; ty += 1) {
+      list.push({
+        key: `${tileZ}/${tx}/${ty}`,
+        tx,
+        ty,
+        z: tileZ,
+        url: tileUrl(tileZ, tx, ty),
+      });
+    }
+  }
+  return list;
+}
+
+/**
+ * Minimalist dark-mode OpenStreetMap view with GPU-locked panning/pinching, cursor-anchored wheel zoom,
+ * seamless back-layer tile retention during zoom transitions, momentum glide, photo pins, and a swipeable preview card.
  */
 export function RestaurantMapView({
   places,
@@ -133,6 +181,9 @@ export function RestaurantMapView({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ width: 390, height: 500 });
+  const sizeRef = useRef(size);
+  sizeRef.current = size;
+
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [failedTiles, setFailedTiles] = useState<Record<string, true>>({});
   const [loadedTiles, setLoadedTiles] = useState<Record<string, true>>({});
@@ -155,7 +206,7 @@ export function RestaurantMapView({
       if (nearbyPoints.length > 0) {
         return computeBoundsView([userCoords, ...nearbyPoints], size.width, size.height);
       }
-      return { ...userCoords, zoom: 12.5 };
+      return { ...userCoords, zoom: 12 };
     }
     return computeBoundsView(
       mappable.map((p) => ({ lat: p.lat, lng: p.lng })),
@@ -170,32 +221,65 @@ export function RestaurantMapView({
   const cameraRef = useRef<Camera>(initialCamera);
   cameraRef.current = camera;
 
-  // Pending GPU transform on stageRef that resets synchronously after React commits a new camera.
+  // Keep the previous tile zoom layer rendered underneath while new zoom tiles fade in (zero blank flash!).
+  const tileZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.floor(camera.zoom + 0.35)));
+  const prevTileZoomRef = useRef(tileZoom);
+  const [backLayer, setBackLayer] = useState<{ z: number; tiles: TileSpec[] } | null>(null);
+  const backLayerTimerRef = useRef<number | null>(null);
+
+  const stageTransformRef = useRef<StageTransform>({ dx: 0, dy: 0, scale: 1, originX: 195, originY: 250 });
+  const flyTargetRef = useRef<Camera | null>(null);
   const pendingStageResetRef = useRef(false);
   const animRafRef = useRef<number | null>(null);
   const centeredOnUserRef = useRef(Boolean(userCoords));
 
-  const applyStageTransform = useCallback((dx: number, dy: number, scale: number, originX?: number, originY?: number) => {
-    const stage = stageRef.current;
-    if (!stage) return;
-    if (dx === 0 && dy === 0 && scale === 1) {
-      stage.style.transform = '';
-      stage.style.transformOrigin = '';
-      stage.style.setProperty('--map-inv-scale', '1');
-      return;
-    }
-    const ox = originX ?? size.width / 2;
-    const oy = originY ?? size.height / 2;
-    stage.style.transformOrigin = `${ox}px ${oy}px`;
-    stage.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${scale})`;
-    stage.style.setProperty('--map-inv-scale', String(1 / scale));
-  }, [size.height, size.width]);
+  const applyStageTransform = useCallback(
+    (dx: number, dy: number, scale: number, originX?: number, originY?: number) => {
+      const ox = originX ?? sizeRef.current.width / 2;
+      const oy = originY ?? sizeRef.current.height / 2;
+      stageTransformRef.current = { dx, dy, scale, originX: ox, originY: oy };
+      const stage = stageRef.current;
+      if (!stage) return;
+      if (dx === 0 && dy === 0 && scale === 1) {
+        stage.style.transform = '';
+        stage.style.transformOrigin = '';
+        stage.style.setProperty('--map-inv-scale', '1');
+        return;
+      }
+      stage.style.transformOrigin = `${ox}px ${oy}px`;
+      stage.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${scale})`;
+      stage.style.setProperty('--map-inv-scale', String(1 / scale));
+    },
+    [],
+  );
+
+  const computeCameraFromStage = useCallback(
+    (base: Camera, dx: number, dy: number, scale: number, originX: number, originY: number): Camera => {
+      const nextZoom = clampZoom(base.zoom + Math.log2(scale));
+      const actualScale = 2 ** (nextZoom - base.zoom);
+      const baseProj = project(base.lat, base.lng, base.zoom);
+      const cx = sizeRef.current.width / 2;
+      const cy = sizeRef.current.height / 2;
+      const worldOffsetX = (cx - dx - originX) / actualScale + originX - cx;
+      const worldOffsetY = (cy - dy - originY) / actualScale + originY - cy;
+      const nextCoords = unproject(baseProj.x + worldOffsetX, baseProj.y + worldOffsetY, base.zoom);
+      return { ...nextCoords, zoom: nextZoom };
+    },
+    [],
+  );
+
+  const getVisualCamera = useCallback((): Camera => {
+    const t = stageTransformRef.current;
+    if (t.dx === 0 && t.dy === 0 && t.scale === 1) return cameraRef.current;
+    return computeCameraFromStage(cameraRef.current, t.dx, t.dy, t.scale, t.originX, t.originY);
+  }, [computeCameraFromStage]);
 
   const cancelAnimation = useCallback(() => {
     if (animRafRef.current !== null) {
       window.cancelAnimationFrame(animRafRef.current);
       animRafRef.current = null;
     }
+    flyTargetRef.current = null;
   }, []);
 
   const commitCamera = useCallback((next: Camera) => {
@@ -203,6 +287,22 @@ export function RestaurantMapView({
     cameraRef.current = next;
     setCamera(next);
   }, []);
+
+  // Snapshot the previous zoom's tiles as a seamless back-layer whenever tileZoom changes.
+  useEffect(() => {
+    if (prevTileZoomRef.current === tileZoom) return;
+    const oldZ = prevTileZoomRef.current;
+    prevTileZoomRef.current = tileZoom;
+    setBackLayer({
+      z: oldZ,
+      tiles: computeTileList(cameraRef.current, oldZ, sizeRef.current.width, sizeRef.current.height),
+    });
+    if (backLayerTimerRef.current !== null) window.clearTimeout(backLayerTimerRef.current);
+    backLayerTimerRef.current = window.setTimeout(() => {
+      backLayerTimerRef.current = null;
+      setBackLayer(null);
+    }, 480);
+  }, [tileZoom]);
 
   // Synchronously clear the GPU stage transform right after React commits the updated camera coordinates.
   useLayoutEffect(() => {
@@ -212,7 +312,10 @@ export function RestaurantMapView({
   }, [camera, applyStageTransform]);
 
   useEffect(() => {
-    return () => cancelAnimation();
+    return () => {
+      cancelAnimation();
+      if (backLayerTimerRef.current !== null) window.clearTimeout(backLayerTimerRef.current);
+    };
   }, [cancelAnimation]);
 
   useEffect(() => {
@@ -233,27 +336,42 @@ export function RestaurantMapView({
 
   const flyTo = useCallback(
     (target: Camera, durationMs = FLY_DURATION_MS) => {
+      // Snapshot where the map visually is RIGHT NOW so chained zoom clicks never snap back.
+      const start = getVisualCamera();
       cancelAnimation();
+
       const clampedTarget: Camera = {
         lat: Math.max(-85, Math.min(85, target.lat)),
         lng: ((target.lng + 540) % 360) - 180,
         zoom: clampZoom(target.zoom),
       };
-      const start = cameraRef.current;
+      flyTargetRef.current = clampedTarget;
+
       const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       if (reduceMotion || durationMs <= 0) {
+        flyTargetRef.current = null;
         commitCamera(clampedTarget);
         return;
       }
 
-      const startProj = project(start.lat, start.lng, start.zoom);
-      const endProjAtStartZ = project(clampedTarget.lat, clampedTarget.lng, start.zoom);
-      const totalDx = startProj.x - endProjAtStartZ.x;
-      const totalDy = startProj.y - endProjAtStartZ.y;
-      const zoomDiff = clampedTarget.zoom - start.zoom;
+      const base = cameraRef.current;
+      const startProjAtBase = project(start.lat, start.lng, base.zoom);
+      const endProjAtBase = project(clampedTarget.lat, clampedTarget.lng, base.zoom);
+      const baseProj = project(base.lat, base.lng, base.zoom);
 
-      // If flying across continents, commit directly so tiles swap immediately without huge stretch.
-      if (Math.hypot(totalDx, totalDy) > size.width * 3 || Math.abs(zoomDiff) > 3.5) {
+      const startOffsetX = startProjAtBase.x - baseProj.x;
+      const startOffsetY = startProjAtBase.y - baseProj.y;
+      const endOffsetX = endProjAtBase.x - baseProj.x;
+      const endOffsetY = endProjAtBase.y - baseProj.y;
+      const startZoomDelta = start.zoom - base.zoom;
+      const endZoomDelta = clampedTarget.zoom - base.zoom;
+
+      // If flying very far or across many zoom levels, commit directly so fresh tiles load right away.
+      if (
+        Math.hypot(endOffsetX - startOffsetX, endOffsetY - startOffsetY) > sizeRef.current.width * 2.5 ||
+        Math.abs(endZoomDelta) > 2.2
+      ) {
+        flyTargetRef.current = null;
         commitCamera(clampedTarget);
         return;
       }
@@ -262,22 +380,98 @@ export function RestaurantMapView({
       const step = (now: number) => {
         const rawT = Math.min(1, (now - startTime) / durationMs);
         const t = easeOutCubic(rawT);
-        const currentScale = 2 ** (zoomDiff * t);
-        const currentDx = totalDx * t * currentScale;
-        const currentDy = totalDy * t * currentScale;
-        applyStageTransform(currentDx, currentDy, currentScale, size.width / 2, size.height / 2);
+        const zDelta = startZoomDelta + (endZoomDelta - startZoomDelta) * t;
+        const currentScale = 2 ** zDelta;
+        const worldOffsetX = startOffsetX + (endOffsetX - startOffsetX) * t;
+        const worldOffsetY = startOffsetY + (endOffsetY - startOffsetY) * t;
+        const currentDx = -worldOffsetX * currentScale;
+        const currentDy = -worldOffsetY * currentScale;
+        applyStageTransform(currentDx, currentDy, currentScale, sizeRef.current.width / 2, sizeRef.current.height / 2);
 
         if (rawT < 1) {
           animRafRef.current = window.requestAnimationFrame(step);
         } else {
           animRafRef.current = null;
+          flyTargetRef.current = null;
           commitCamera(clampedTarget);
         }
       };
       animRafRef.current = window.requestAnimationFrame(step);
     },
-    [applyStageTransform, cancelAnimation, commitCamera, size.height, size.width],
+    [applyStageTransform, cancelAnimation, commitCamera, getVisualCamera],
   );
+
+  // Non-passive wheel & Safari gesture listeners: prevents page scroll/page-zoom and zooms cleanly toward the cursor.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return undefined;
+
+    let wheelCommitTimer: number | null = null;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      // Snapshot current visual position if an animation was running.
+      if (animRafRef.current !== null) {
+        const live = getVisualCamera();
+        cancelAnimation();
+        commitCamera(live);
+      }
+      const rect = el.getBoundingClientRect();
+      const cursorX = e.clientX - rect.left;
+      const cursorY = e.clientY - rect.top;
+
+      // Normalize both trackpad pinch (ctrlKey) and mouse wheel ticks smoothly.
+      const step = e.ctrlKey ? -e.deltaY * 0.012 : -e.deltaY * 0.003;
+      const clampedStep = Math.max(-0.6, Math.min(0.6, step));
+      const cur = getVisualCamera();
+      const nextZoom = clampZoom(cur.zoom + clampedStep);
+      const scaleFactor = 2 ** (nextZoom - cur.zoom);
+      if (Math.abs(scaleFactor - 1) < 0.001) return;
+
+      // Keep the geographic point under the cursor fixed while zooming.
+      const curProj = project(cur.lat, cur.lng, cur.zoom);
+      const cx = sizeRef.current.width / 2;
+      const cy = sizeRef.current.height / 2;
+      const worldOffsetX = (cx - cursorX) / scaleFactor + cursorX - cx;
+      const worldOffsetY = (cy - cursorY) / scaleFactor + cursorY - cy;
+      const nextCoords = unproject(curProj.x + worldOffsetX, curProj.y + worldOffsetY, cur.zoom);
+      const nextCam: Camera = { ...nextCoords, zoom: nextZoom };
+
+      // Apply immediately to GPU stage for 60fps wheel response, then commit cleanly once wheel settles.
+      const base = cameraRef.current;
+      const baseProj = project(base.lat, base.lng, base.zoom);
+      const nextProjAtBase = project(nextCam.lat, nextCam.lng, base.zoom);
+      const totalScale = 2 ** (nextCam.zoom - base.zoom);
+      if (totalScale < 0.65 || totalScale > 1.55) {
+        commitCamera(nextCam);
+      } else {
+        applyStageTransform(
+          -(nextProjAtBase.x - baseProj.x) * totalScale,
+          -(nextProjAtBase.y - baseProj.y) * totalScale,
+          totalScale,
+          cx,
+          cy,
+        );
+      }
+
+      if (wheelCommitTimer !== null) window.clearTimeout(wheelCommitTimer);
+      wheelCommitTimer = window.setTimeout(() => {
+        wheelCommitTimer = null;
+        commitCamera(getVisualCamera());
+      }, 140);
+    };
+
+    const preventSafariGesture = (e: Event) => e.preventDefault();
+
+    el.addEventListener('wheel', onWheel, { passive: false });
+    el.addEventListener('gesturestart', preventSafariGesture, { passive: false });
+    el.addEventListener('gesturechange', preventSafariGesture, { passive: false });
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('gesturestart', preventSafariGesture);
+      el.removeEventListener('gesturechange', preventSafariGesture);
+      if (wheelCommitTimer !== null) window.clearTimeout(wheelCommitTimer);
+    };
+  }, [applyStageTransform, cancelAnimation, commitCamera, getVisualCamera]);
 
   // When GPS arrives after opening the map, smoothly frame nearby places around the user once.
   useEffect(() => {
@@ -289,8 +483,8 @@ export function RestaurantMapView({
     const next =
       nearbyPoints.length > 0
         ? computeBoundsView([userCoords, ...nearbyPoints], size.width, size.height)
-        : { ...userCoords, zoom: 12.5 };
-    flyTo(next, 480);
+        : { ...userCoords, zoom: 12 };
+    flyTo(next, 420);
   }, [flyTo, mappable, size.height, size.width, userCoords]);
 
   const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
@@ -313,25 +507,13 @@ export function RestaurantMapView({
     moved: boolean;
   } | null>(null);
 
-  const computeCameraFromStage = useCallback(
-    (base: Camera, dx: number, dy: number, scale: number, originX: number, originY: number): Camera => {
-      const nextZoom = clampZoom(base.zoom + Math.log2(scale));
-      const actualScale = 2 ** (nextZoom - base.zoom);
-      const baseProj = project(base.lat, base.lng, base.zoom);
-      // Viewport center (W/2, H/2) after transform T(dx, dy) * S(scale around origin) maps back to:
-      const cx = size.width / 2;
-      const cy = size.height / 2;
-      const worldOffsetX = (cx - dx - originX) / actualScale + originX - cx;
-      const worldOffsetY = (cy - dy - originY) / actualScale + originY - cy;
-      const nextCoords = unproject(baseProj.x + worldOffsetX, baseProj.y + worldOffsetY, base.zoom);
-      return { ...nextCoords, zoom: nextZoom };
-    },
-    [size.height, size.width],
-  );
-
   const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('button, a, .dl-map-preview-wrap')) return;
-    cancelAnimation();
+    if (animRafRef.current !== null) {
+      const live = getVisualCamera();
+      cancelAnimation();
+      commitCamera(live);
+    }
     e.currentTarget.setPointerCapture?.(e.pointerId);
     const rect = containerRef.current?.getBoundingClientRect();
     const localX = rect ? e.clientX - rect.left : e.clientX;
@@ -359,23 +541,15 @@ export function RestaurantMapView({
         moved: false,
       };
     } else if (pts.length === 2) {
-      // Commit any in-progress single-finger pan cleanly before starting pinch.
-      if (gestureRef.current && (gestureRef.current.dx !== 0 || gestureRef.current.dy !== 0)) {
-        const committed = computeCameraFromStage(
-          gestureRef.current.baseCamera,
-          gestureRef.current.dx,
-          gestureRef.current.dy,
-          gestureRef.current.scale,
-          gestureRef.current.originX,
-          gestureRef.current.originY,
-        );
-        commitCamera(committed);
+      const live = getVisualCamera();
+      if (live !== cameraRef.current) {
+        commitCamera(live);
       }
       const midX = (pts[0]!.x + pts[1]!.x) / 2;
       const midY = (pts[0]!.y + pts[1]!.y) / 2;
       const dist = Math.hypot(pts[1]!.x - pts[0]!.x, pts[1]!.y - pts[0]!.y);
       gestureRef.current = {
-        baseCamera: cameraRef.current,
+        baseCamera: live,
         startX: midX,
         startY: midY,
         startDist: Math.max(12, dist),
@@ -395,6 +569,7 @@ export function RestaurantMapView({
   };
 
   const handlePointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (pendingStageResetRef.current) return;
     if (!activePointersRef.current.has(e.pointerId) || !gestureRef.current) return;
     const rect = containerRef.current?.getBoundingClientRect();
     const localX = rect ? e.clientX - rect.left : e.clientX;
@@ -434,6 +609,23 @@ export function RestaurantMapView({
       g.vx = 0;
       g.vy = 0;
       g.moved = true;
+
+      // Seamlessly rebase mid-pinch if scaled far so outer tiles never clip blank during pinch-out.
+      if (scale < 0.68 || scale > 1.55) {
+        const rebased = computeCameraFromStage(g.baseCamera, g.dx, g.dy, scale, g.originX, g.originY);
+        commitCamera(rebased);
+        g.baseCamera = rebased;
+        g.startX = midX;
+        g.startY = midY;
+        g.originX = midX;
+        g.originY = midY;
+        g.startDist = Math.max(12, dist);
+        g.dx = 0;
+        g.dy = 0;
+        g.scale = 1;
+        return;
+      }
+
       applyStageTransform(g.dx, g.dy, scale, g.originX, g.originY);
     }
   };
@@ -445,7 +637,6 @@ export function RestaurantMapView({
     if (!g) return;
 
     if (activePointersRef.current.size > 0) {
-      // Transitioning from 2 fingers back to 1: commit pinch and reset remaining pointer baseline.
       const committed = computeCameraFromStage(g.baseCamera, g.dx, g.dy, g.scale, g.originX, g.originY);
       commitCamera(committed);
       const remaining = [...activePointersRef.current.values()][0]!;
@@ -475,7 +666,6 @@ export function RestaurantMapView({
       const now = performance.now();
       const prevTap = lastTapRef.current;
       if (prevTap && now - prevTap.time < 300 && Math.hypot(pointerPos.x - prevTap.x, pointerPos.y - prevTap.y) < 36) {
-        // Double-tap zooms smoothly into the tapped spot.
         lastTapRef.current = null;
         const baseProj = project(cameraRef.current.lat, cameraRef.current.lng, cameraRef.current.zoom);
         const tapCoords = unproject(
@@ -483,7 +673,7 @@ export function RestaurantMapView({
           baseProj.y + (pointerPos.y - size.height / 2),
           cameraRef.current.zoom,
         );
-        flyTo({ ...tapCoords, zoom: cameraRef.current.zoom + 1.3 }, 320);
+        flyTo({ ...tapCoords, zoom: cameraRef.current.zoom + 1.2 }, 300);
         return;
       }
       lastTapRef.current = { time: now, x: pointerPos.x, y: pointerPos.y };
@@ -496,7 +686,6 @@ export function RestaurantMapView({
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     if (!reduceMotion && g.scale === 1 && speed > 0.14) {
-      // Smooth iOS-style momentum glide on the exact same GPU stage.
       let curDx = g.dx;
       let curDy = g.dy;
       let vx = g.vx;
@@ -527,11 +716,6 @@ export function RestaurantMapView({
     commitCamera(computeCameraFromStage(g.baseCamera, g.dx, g.dy, g.scale, g.originX, g.originY));
   };
 
-  const handleWheel = (e: WheelEvent<HTMLDivElement>) => {
-    const delta = e.deltaY > 0 ? -0.7 : 0.7;
-    flyTo({ ...cameraRef.current, zoom: cameraRef.current.zoom + delta }, 180);
-  };
-
   const centerProj = project(camera.lat, camera.lng, camera.zoom);
   const toScreen = useCallback(
     (lat: number, lng: number) => {
@@ -544,30 +728,44 @@ export function RestaurantMapView({
     [camera.zoom, centerProj.x, centerProj.y, size.height, size.width],
   );
 
-  // Compute visible OpenStreetMap tiles with 1-tile overscan so panning reveals pre-loaded tiles seamlessly.
-  const tileZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(camera.zoom)));
-  const tileScale = 2 ** (camera.zoom - tileZoom);
-  const renderedTileSize = TILE_SIZE * tileScale;
-  const centerAtTileZ = project(camera.lat, camera.lng, tileZoom);
-  const halfWInTileZ = size.width / (2 * tileScale);
-  const halfHInTileZ = size.height / (2 * tileScale);
-  const minTileX = Math.floor((centerAtTileZ.x - halfWInTileZ) / TILE_SIZE) - TILE_OVERSCAN;
-  const maxTileX = Math.floor((centerAtTileZ.x + halfWInTileZ) / TILE_SIZE) + TILE_OVERSCAN;
-  const minTileY = Math.max(0, Math.floor((centerAtTileZ.y - halfHInTileZ) / TILE_SIZE) - TILE_OVERSCAN);
-  const maxTileY = Math.min(
-    2 ** tileZoom - 1,
-    Math.floor((centerAtTileZ.y + halfHInTileZ) / TILE_SIZE) + TILE_OVERSCAN,
+  const tiles = useMemo(
+    () => computeTileList(camera, tileZoom, size.width, size.height),
+    [camera, size.height, size.width, tileZoom],
   );
 
-  const tiles: Array<{ key: string; url: string; left: number; top: number }> = [];
-  for (let tx = minTileX; tx <= maxTileX; tx += 1) {
-    for (let ty = minTileY; ty <= maxTileY; ty += 1) {
-      const left = (tx * TILE_SIZE - centerAtTileZ.x) * tileScale + size.width / 2;
-      const top = (ty * TILE_SIZE - centerAtTileZ.y) * tileScale + size.height / 2;
-      const key = `${tileZoom}/${tx}/${ty}`;
-      tiles.push({ key, url: tileUrl(tileZoom, tx, ty), left, top });
-    }
-  }
+  const renderTileLayer = (layerTiles: TileSpec[], layerZ: number, isBack: boolean) => {
+    const scale = 2 ** (camera.zoom - layerZ);
+    const renderedSize = TILE_SIZE * scale;
+    const centerAtZ = project(camera.lat, camera.lng, layerZ);
+
+    return layerTiles.map((t) => {
+      if (failedTiles[t.key]) return null;
+      const left = (t.tx * TILE_SIZE - centerAtZ.x) * scale + size.width / 2;
+      const top = (t.ty * TILE_SIZE - centerAtZ.y) * scale + size.height / 2;
+      return (
+        <img
+          key={isBack ? `back-${t.key}` : t.key}
+          src={t.url}
+          alt=""
+          draggable={false}
+          decoding="async"
+          className={isBack ? 'dl-map-tile dl-map-tile--back' : 'dl-map-tile'}
+          data-loaded={isBack || loadedTiles[t.key] ? 'true' : undefined}
+          style={{
+            width: renderedSize + 0.75,
+            height: renderedSize + 0.75,
+            transform: `translate3d(${left}px, ${top}px, 0)`,
+          }}
+          onLoad={
+            isBack
+              ? undefined
+              : () => setLoadedTiles((prev) => (prev[t.key] ? prev : { ...prev, [t.key]: true }))
+          }
+          onError={() => setFailedTiles((prev) => (prev[t.key] ? prev : { ...prev, [t.key]: true }))}
+        />
+      );
+    });
+  };
 
   const selectedPlace = mappable.find((p) => p.id === selectedId) ?? null;
   const selectedPhotos = useMemo(
@@ -585,18 +783,24 @@ export function RestaurantMapView({
 
   const userScreen = userCoords ? toScreen(userCoords.lat, userCoords.lng) : null;
 
+  function handleZoomButton(delta: number) {
+    const anchor = flyTargetRef.current ?? getVisualCamera();
+    flyTo({ ...anchor, zoom: anchor.zoom + delta }, 240);
+  }
+
   function handleSelectPin(place: RestaurantWithDishes & { lat: number; lng: number }) {
     setSelectedId(place.id);
-    // Smoothly center the selected pin slightly above center so it sits cleanly above the bottom preview card.
-    const targetZoom = Math.max(cameraRef.current.zoom, 13);
+    const baseZoom = flyTargetRef.current?.zoom ?? getVisualCamera().zoom;
+    const targetZoom = Math.max(baseZoom, 13);
     const pinProj = project(place.lat, place.lng, targetZoom);
     const shiftedCenter = unproject(pinProj.x, pinProj.y + size.height * 0.12, targetZoom);
-    flyTo({ ...shiftedCenter, zoom: targetZoom }, 360);
+    flyTo({ ...shiftedCenter, zoom: targetZoom }, 340);
   }
 
   function handleLocateMe() {
     if (userCoords) {
-      flyTo({ ...userCoords, zoom: Math.max(cameraRef.current.zoom, 13.5) }, 420);
+      const curZoom = flyTargetRef.current?.zoom ?? getVisualCamera().zoom;
+      flyTo({ ...userCoords, zoom: Math.max(curZoom, 13) }, 380);
     } else {
       onRequestLocation();
     }
@@ -605,7 +809,7 @@ export function RestaurantMapView({
   function handleFitAll() {
     const pts = mappable.map((p) => ({ lat: p.lat, lng: p.lng }));
     if (userCoords) pts.push(userCoords);
-    flyTo(computeBoundsView(pts, size.width, size.height), 420);
+    flyTo(computeBoundsView(pts, size.width, size.height), 380);
   }
 
   function handlePreviewDragEnd(_: unknown, info: PanInfo) {
@@ -623,7 +827,6 @@ export function RestaurantMapView({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        onWheel={handleWheel}
       >
         {/* Subtle dark offline coordinate grid underneath tiles */}
         <div className="dl-map-grid" aria-hidden="true" />
@@ -631,26 +834,8 @@ export function RestaurantMapView({
         {/* Single unified GPU-transformed stage: tiles, GPS beacon, and pins stay 100% pixel-locked during drag/pinch/fly */}
         <div ref={stageRef} className="dl-map-stage">
           <div className="dl-map-tiles" aria-hidden="true">
-            {tiles.map((t) =>
-              failedTiles[t.key] ? null : (
-                <img
-                  key={t.key}
-                  src={t.url}
-                  alt=""
-                  draggable={false}
-                  decoding="async"
-                  className="dl-map-tile"
-                  data-loaded={loadedTiles[t.key] ? 'true' : undefined}
-                  style={{
-                    width: renderedTileSize + 0.75,
-                    height: renderedTileSize + 0.75,
-                    transform: `translate3d(${t.left}px, ${t.top}px, 0)`,
-                  }}
-                  onLoad={() => setLoadedTiles((prev) => (prev[t.key] ? prev : { ...prev, [t.key]: true }))}
-                  onError={() => setFailedTiles((prev) => (prev[t.key] ? prev : { ...prev, [t.key]: true }))}
-                />
-              ),
-            )}
+            {backLayer && renderTileLayer(backLayer.tiles, backLayer.z, true)}
+            {renderTileLayer(tiles, tileZoom, false)}
           </div>
 
           {/* User GPS location beacon */}
@@ -725,14 +910,14 @@ export function RestaurantMapView({
             label="Zoom in"
             variant="plain"
             className="dl-map-ctrl-btn"
-            onClick={() => flyTo({ ...cameraRef.current, zoom: cameraRef.current.zoom + 1.1 }, 260)}
+            onClick={() => handleZoomButton(1)}
           />
           <IconButton
             icon={<Minus size={18} weight="bold" />}
             label="Zoom out"
             variant="plain"
             className="dl-map-ctrl-btn"
-            onClick={() => flyTo({ ...cameraRef.current, zoom: cameraRef.current.zoom - 1.1 }, 260)}
+            onClick={() => handleZoomButton(-1)}
           />
           <IconButton
             icon={<NavigationArrow size={18} weight="fill" />}
@@ -767,7 +952,7 @@ export function RestaurantMapView({
             rel="noopener noreferrer"
             className="dl-map-attribution"
           >
-            © OpenStreetMap
+            © OpenStreetMap · CARTO
           </a>
         )}
 
