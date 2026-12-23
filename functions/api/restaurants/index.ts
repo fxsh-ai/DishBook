@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { requireFamilySession } from '../_lib/auth.ts';
 import type { Env } from '../_lib/env.ts';
 import { jsonResponse, readJsonBody, verifySameOrigin } from '../_lib/http.ts';
+import { ensureNoteDatesBackfilled } from '../_lib/noteDateBackfill.ts';
 import {
   attachDishesToRestaurant,
   findOrCreateRestaurant,
@@ -22,6 +23,8 @@ const createRestaurantSchema = z.object({
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const authErr = await requireFamilySession(request, env);
   if (authErr) return authErr;
+
+  await ensureNoteDatesBackfilled(env);
 
   const url = new URL(request.url);
   const query = url.searchParams.get('q')?.trim().toLowerCase() ?? '';

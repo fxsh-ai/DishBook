@@ -19,6 +19,7 @@ function createMockEnv(overrides: Partial<Env> = {}) {
   const restaurants = new Map<string, Record<string, unknown>>();
   const dishes = new Map<string, Record<string, unknown>>();
   const dishPhotos = new Map<string, { mime_type: string; data_b64: string }>();
+  const appMeta = new Map<string, string>();
 
   function runQuery(sql: string, args: unknown[]) {
     const q = sql.replace(/\s+/g, ' ').trim();
@@ -157,6 +158,12 @@ function createMockEnv(overrides: Partial<Env> = {}) {
       });
       return { results: [] };
     }
+    if (q.startsWith('UPDATE dishes SET eaten_at = ? WHERE restaurant_id = ?')) {
+      for (const d of dishes.values()) {
+        if (d.restaurant_id === args[1]) d.eaten_at = args[0];
+      }
+      return { results: [] };
+    }
     if (q.startsWith('UPDATE dishes SET')) {
       const [name, rating, notes, photo_key, photo_mime, logged_by, updated_at, id] = args;
       const existing = dishes.get(id as string);
@@ -193,6 +200,26 @@ function createMockEnv(overrides: Partial<Env> = {}) {
     if (q.startsWith('DELETE FROM dishes WHERE restaurant_id = ?')) {
       for (const [k, v] of dishes.entries()) {
         if (v.restaurant_id === args[0]) dishes.delete(k);
+      }
+      return { results: [] };
+    }
+    if (q.startsWith('CREATE TABLE IF NOT EXISTS app_meta')) {
+      return { results: [] };
+    }
+    if (q.startsWith('SELECT value FROM app_meta WHERE key = ?')) {
+      const val = appMeta.get(args[0] as string);
+      return { first: val !== undefined ? { value: val } : null };
+    }
+    if (q.startsWith('INSERT OR REPLACE INTO app_meta')) {
+      appMeta.set(args[0] as string, args[1] as string);
+      return { results: [] };
+    }
+    if (q.startsWith('SELECT id, name FROM restaurants')) {
+      return { results: [...restaurants.values()].map((r) => ({ id: r.id, name: r.name })) };
+    }
+    if (q.startsWith('UPDATE dishes SET eaten_at = ? WHERE restaurant_id = ?')) {
+      for (const d of dishes.values()) {
+        if (d.restaurant_id === args[1]) d.eaten_at = args[0];
       }
       return { results: [] };
     }
@@ -600,5 +627,66 @@ describe('Dishes, restaurants, and photo D1 lifecycle', () => {
       dish: { name: string; rating: number | null; loggedBy: string | null };
     };
     expect(patched.dish).toMatchObject({ name: 'Niku Udon', rating: 5, loggedBy: 'Jonah' });
+  });
+
+  it('backfills Apple Notes dates once on GET /api/restaurants without overwriting later dishes', async () => {
+    const { env } = createMockEnv();
+    const cookie = await authenticate(env);
+
+    for (const name of ['Park West Tavern', 'Ramen Azuma', 'T-swirl Crêpe']) {
+      const res = await dishesPost(
+        makeCtx(
+          new Request('https://dishbook.pages.dev/api/dishes', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Cookie: cookie, Origin: 'https://dishbook.pages.dev' },
+            body: JSON.stringify({ restaurantName: name, restaurantArea: 'Ridgewood', name: 'Test dish', rating: 5 }),
+          }),
+          env,
+        ),
+      );
+      expect(res.status).toBe(201);
+    }
+
+    const listRes = await restaurantsGet(
+      makeCtx(new Request('https://dishbook.pages.dev/api/restaurants', { headers: { Cookie: cookie } }), env),
+    );
+    expect(listRes.status).toBe(200);
+    const body = (await listRes.json()) as {
+      restaurants: Array<{ name: string; lastEatenAt: number | null; dishes: Array<{ eatenAt: number }> }>;
+    };
+
+    const byName = new Map(body.restaurants.map((r) => [r.name, r]));
+    expect(byName.get('Ramen Azuma')?.lastEatenAt).toBe(Date.UTC(2026, 11, 11, 17, 0, 0));
+    expect(byName.get('T-swirl Crêpe')?.lastEatenAt).toBe(Date.UTC(2025, 9, 4, 17, 0, 0));
+    expect(byName.get('Park West Tavern')?.lastEatenAt).toBe(Date.UTC(2024, 5, 2, 17, 0, 0));
+
+    // A dish logged after the one-time backfill keeps its own timestamp on subsequent loads.
+    const futureTs = Date.UTC(2026, 11, 23, 20, 0, 0);
+    const newDishRes = await dishesPost(
+      makeCtx(
+        new Request('https://dishbook.pages.dev/api/dishes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Cookie: cookie, Origin: 'https://dishbook.pages.dev' },
+          body: JSON.stringify({
+            restaurantName: 'Park West Tavern',
+            restaurantArea: 'Ridgewood',
+            name: 'New burger',
+            rating: 5,
+            eatenAt: futureTs,
+          }),
+        }),
+        env,
+      ),
+    );
+    expect(newDishRes.status).toBe(201);
+
+    const listRes2 = await restaurantsGet(
+      makeCtx(new Request('https://dishbook.pages.dev/api/restaurants', { headers: { Cookie: cookie } }), env),
+    );
+    const body2 = (await listRes2.json()) as {
+      restaurants: Array<{ name: string; lastEatenAt: number | null }>;
+    };
+    const pwt = body2.restaurants.find((r) => r.name === 'Park West Tavern');
+    expect(pwt?.lastEatenAt).toBe(futureTs);
   });
 });
