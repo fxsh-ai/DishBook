@@ -1207,3 +1207,17 @@ body {
   color: var(--color-fg-muted);
   text-align: center;
 }
+
+.dl-map-attribution {
+  position: absolute;
+  inset-inline-end: var(--space-2);
+  bottom: var(--space-2);
+  z-index: 8;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-xs);
+  background: var(--color-surface-overlay);
+  color: var(--color-fg-muted);
+  font-size: 0.6875rem;
+  text-decoration: none;
+  opacity: 0.85;
+}

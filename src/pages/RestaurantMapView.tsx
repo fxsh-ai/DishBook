@@ -87,8 +87,7 @@ function computeBoundsView(
 function tileUrl(z: number, x: number, y: number): string {
   const maxTile = 2 ** z;
   const wrappedX = ((x % maxTile) + maxTile) % maxTile;
-  const sub = ['a', 'b', 'c', 'd'][Math.abs(wrappedX + y) % 4];
-  return `https://${sub}.basemaps.cartocdn.com/rastertiles/voyager/${z}/${wrappedX}/${y}.png`;
+  return `https://tile.openstreetmap.org/${z}/${wrappedX}/${y}.png`;
 }
 
 /**
@@ -430,7 +429,7 @@ export function RestaurantMapView({
         </div>
 
         {/* Selected restaurant preview card */}
-        {selectedPlace && (
+        {selectedPlace ? (
           <div className="dl-map-preview-wrap">
             <GlassCard solid className="dl-map-preview">
               <div className="dl-map-preview-main">
@@ -462,6 +461,15 @@ export function RestaurantMapView({
               </Button>
             </GlassCard>
           </div>
+        ) : (
+          <a
+            href="https://www.openstreetmap.org/copyright"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="dl-map-attribution"
+          >
+            © OpenStreetMap
+          </a>
         )}
       </div>
 

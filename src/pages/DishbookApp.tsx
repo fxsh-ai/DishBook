@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { MotionProvider, useReducedMotionSetting } from '../animations/motion';
 import { Button } from '../components/common/Button';
@@ -40,7 +40,6 @@ import {
   saveCachedRestaurants,
   type OutboxItem,
 } from '../domain/offlineStore';
-import { groupByRegion } from '../domain/regions';
 import {
   DRIVE_MINUTE_OPTIONS,
   driveMinutesToMeters,
@@ -424,26 +423,20 @@ function DishbookShell() {
     };
   }, [restaurants]);
 
+  const activeDriveMinutes =
+    driveRange === OTHER_RANGE ? otherMinutes : driveRange ? Number(driveRange) : null;
+
   const filteredPlaces = useMemo(() => {
     const q = deferredQuery.trim().toLowerCase();
     const list = sortPlaces(q ? restaurants.filter((r) => matchesQuery(r, q)) : restaurants, deferredSortMode);
-    const minutes = driveRange === OTHER_RANGE ? otherMinutes : driveRange ? Number(driveRange) : null;
-    if (minutes === null || !location.coords) return list;
-    const maxMeters = driveMinutesToMeters(minutes);
+    if (activeDriveMinutes === null || !location.coords) return list;
+    const maxMeters = driveMinutesToMeters(activeDriveMinutes);
     const coords = location.coords;
     return list.filter((place) => {
       const meters = distanceTo(place, coords);
       return meters !== null && meters <= maxMeters;
     });
-  }, [restaurants, deferredQuery, deferredSortMode, driveRange, otherMinutes, location.coords]);
-
-  const regions = useMemo(() => {
-    const minutes = driveRange === OTHER_RANGE ? otherMinutes : driveRange ? Number(driveRange) : null;
-    if (minutes === null || !location.coords) return groupByRegion(filteredPlaces, location.coords);
-    return filteredPlaces.length
-      ? [{ key: 'drive', label: `Within ${minutes} min`, home: false, places: filteredPlaces }]
-      : [];
-  }, [filteredPlaces, driveRange, otherMinutes, location.coords]);
+  }, [restaurants, deferredQuery, deferredSortMode, activeDriveMinutes, location.coords]);
 
   const activeRestaurant = restaurants.find((r) => r.id === activeRestaurantId) ?? null;
 
@@ -741,32 +734,29 @@ function DishbookShell() {
           ) : (
             // Reuse mounted cards across sort changes so SegmentedToggle's pill glides at 60fps with a smooth GPU crossfade.
             <div ref={sortListRef} className="dl-sort-list">
-              {regions.map((region, rIdx) => (
-                <Fragment key={region.key}>
-                  {region.key === 'drive' ? (
-                    <div className="dl-region-header-row">
-                      <SectionHeader className="dl-region-header">{region.label}</SectionHeader>
-                      <Button variant="ghost" size="sm" onClick={() => setDriveRange(null)}>
-                        Show all
-                      </Button>
-                    </div>
-                  ) : (
-                    regions.length > 1 && <SectionHeader className="dl-region-header">{region.label}</SectionHeader>
-                  )}
-                  <ul aria-label={region.label} className="dl-restaurant-list">
-                    {region.places.map((place, pIdx) => (
-                      <li key={place.id} className="dl-restaurant-item">
-                        <RestaurantCard
-                          place={place}
-                          distanceMeters={distanceTo(place, location.coords)}
-                          eager={rIdx === 0 && pIdx < 8}
-                          onOpen={openPlace}
-                        />
-                      </li>
-                    ))}
-                  </ul>
-                </Fragment>
-              ))}
+              {activeDriveMinutes !== null && location.coords && (
+                <div className="dl-region-header-row">
+                  <SectionHeader className="dl-region-header">Within {activeDriveMinutes} min</SectionHeader>
+                  <Button variant="ghost" size="sm" onClick={() => setDriveRange(null)}>
+                    Show all
+                  </Button>
+                </div>
+              )}
+              <ul
+                aria-label={sortMode === SORT.rating ? 'Top rated restaurants' : 'Recent restaurants'}
+                className="dl-restaurant-list"
+              >
+                {filteredPlaces.map((place, pIdx) => (
+                  <li key={place.id} className="dl-restaurant-item">
+                    <RestaurantCard
+                      place={place}
+                      distanceMeters={distanceTo(place, location.coords)}
+                      eager={pIdx < 8}
+                      onOpen={openPlace}
+                    />
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
       </main>

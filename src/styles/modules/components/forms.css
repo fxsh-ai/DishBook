@@ -80,7 +80,7 @@
     inset-block: 0;
     inset-inline-end: 0;
     margin-block: auto;
-    z-index: 1;
+    z-index: 3;
     display: flex;
     align-items: center;
     justify-content: center;

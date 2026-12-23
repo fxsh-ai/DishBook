@@ -235,9 +235,12 @@ describe('DishbookApp end-to-end UI flows', () => {
     expect(await screen.findByText('Raku')).toBeInTheDocument();
     expect(screen.getByText('Nan Xiang')).toBeInTheDocument();
 
-    // Two far-apart places form two regions, so each gets a header
-    expect(screen.getByRole('heading', { name: 'East Village' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Flushing' })).toBeInTheDocument();
+    // List view sorts flat by Recent (most recent first) without splitting into distance/region sections
+    expect(screen.queryByRole('heading', { name: 'East Village' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Flushing' })).not.toBeInTheDocument();
+    const listItems = screen.getAllByRole('listitem');
+    expect(listItems[0]).toHaveTextContent('Raku');
+    expect(listItems[1]).toHaveTextContent('Nan Xiang');
 
     // Drive range row has 10/20/30 presets and inline +/- stepper (no Other chip)
     expect(screen.queryByRole('button', { name: 'Other' })).not.toBeInTheDocument();

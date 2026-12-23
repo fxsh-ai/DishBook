@@ -24,11 +24,7 @@ self.addEventListener('activate', (event) => {
 });
 
 function isMapTileOrigin(hostname) {
-  return (
-    hostname.endsWith('.basemaps.cartocdn.com') ||
-    hostname === 'tile.openstreetmap.org' ||
-    hostname.endsWith('.tile.openstreetmap.org')
-  );
+  return hostname === 'tile.openstreetmap.org' || hostname.endsWith('.tile.openstreetmap.org');
 }
 
 async function trimCache(cacheName, maxEntries) {
