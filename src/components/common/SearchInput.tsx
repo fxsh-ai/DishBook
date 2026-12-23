@@ -12,8 +12,8 @@ import { useInField } from '../forms/Field';
 // Stable opacity-only constants (no transform/pan inside Superellipse clip-path, never recreated on keystrokes).
 const CLEAR_INITIAL = { opacity: 0 } as const;
 const CLEAR_ANIMATE = { opacity: 1 } as const;
-const CLEAR_EXIT = { opacity: 0 } as const;
-const CLEAR_TRANSITION = { duration: 0.1 } as const;
+const CLEAR_EXIT = { opacity: 0, pointerEvents: 'none' as const } as const;
+const CLEAR_TRANSITION = { duration: 0.08 } as const;
 
 const ClearButton = memo(function ClearButton({ onClear }: { onClear: () => void }) {
   return (

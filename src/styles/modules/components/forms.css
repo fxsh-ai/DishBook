@@ -96,6 +96,10 @@
     cursor: pointer;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
+    transition: none;
+}
+.search-input-clear:active:not(:disabled) {
+    transition: none;
 }
 
 /* ── Rotating placeholder ── */
