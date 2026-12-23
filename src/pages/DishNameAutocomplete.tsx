@@ -35,7 +35,6 @@ export function rankDishSuggestions(
   menuSource: 'menu' | 'cuisine' | 'none',
 ): DishSuggestionItem[] {
   const q = query.trim().toLowerCase();
-  if (q.length === 0) return [];
 
   const seen = new Set<string>();
   const pool: DishSuggestionItem[] = [];
@@ -55,6 +54,10 @@ export function rankDishSuggestions(
     if (!clean || seen.has(key)) continue;
     seen.add(key);
     pool.push({ name: clean, origin: remoteOrigin });
+  }
+
+  if (q.length === 0) {
+    return pool.slice(0, MAX_DISH_SUGGESTIONS);
   }
 
   const scored: Array<{ item: DishSuggestionItem; score: number }> = [];

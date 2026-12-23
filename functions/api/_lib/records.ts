@@ -1,6 +1,8 @@
 import type { Env } from './env.ts';
-import { mapExternalRatingRow, type ExternalRatingRow } from './externalRatings.ts';
+import { mapExternalRatingRow, UNPLACED_RESTAURANT_ID, type ExternalRatingRow } from './externalRatings.ts';
 import { normalizeRestaurantName } from './geo.ts';
+
+export { UNPLACED_RESTAURANT_ID };
 
 export interface DishRow {
   id: string;
@@ -195,7 +197,6 @@ export async function findOrCreateRestaurant(
   return { restaurant: inserted, created: true };
 }
 
-export const UNPLACED_RESTAURANT_ID = '__unplaced__';
 export const UNPLACED_RESTAURANT_NAME = 'Needs a place';
 export const UNPLACED_RESTAURANT_AREA = 'Unplaced';
 

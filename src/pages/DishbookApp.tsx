@@ -650,6 +650,25 @@ function DishbookShell() {
     }
   }
 
+  // Keep the map screen pinned to the mobile viewport with zero outer page scrolling.
+  useEffect(() => {
+    if (authState !== 'ready' || viewMode !== VIEW.map) return undefined;
+    window.scrollTo(0, 0);
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtmlOverflow = html.style.overflow;
+    const prevBodyOverflow = body.style.overflow;
+    const prevBodyOverscroll = body.style.overscrollBehavior;
+    html.style.overflow = 'hidden';
+    body.style.overflow = 'hidden';
+    body.style.overscrollBehavior = 'none';
+    return () => {
+      html.style.overflow = prevHtmlOverflow;
+      body.style.overflow = prevBodyOverflow;
+      body.style.overscrollBehavior = prevBodyOverscroll;
+    };
+  }, [authState, viewMode]);
+
   if (authState === 'loading') {
     return (
       <main className="dl-page">
@@ -681,7 +700,7 @@ function DishbookShell() {
     : [];
 
   return (
-    <div className="dl-shell">
+    <div className="dl-shell" data-view={viewMode}>
       <main className="dl-page" aria-hidden={activeRestaurant !== null ? true : undefined}>
           <header className="dl-topbar">
             <div className="dl-brand">

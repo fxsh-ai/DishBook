@@ -240,6 +240,7 @@ export function RestaurantMapView({
 
     let disposed = false;
     let mapInstance: MapLibreMap | null = null;
+    let resizeRaf = 0;
 
     void Promise.all([
       import('maplibre-gl'),
@@ -277,12 +278,34 @@ export function RestaurantMapView({
         };
         const handleBackgroundClick = () => setSelectedId(null);
 
-        map.on('load', handleSync);
+        map.on('load', () => {
+          map.resize();
+          syncOverlayPositions();
+        });
         map.on('move', handleSync);
         map.on('render', handleSync);
         map.on('resize', handleSync);
         map.on('zoomend', handleZoomEnd);
         map.on('click', handleBackgroundClick);
+
+        // Resize once layout and lazy-loaded maplibre-gl.css settle so the WebGL canvas always matches container bounds.
+        map.resize();
+        resizeRaf = window.requestAnimationFrame(() => {
+          resizeRaf = 0;
+          if (disposed || mapRef.current !== map) return;
+          map.resize();
+          const pts = mappableRef.current.map((p) => ({ lat: p.lat, lng: p.lng }));
+          if (userCoordsRef.current) pts.push(userCoordsRef.current);
+          const bounds = computeLngLatBounds(pts);
+          if (bounds) {
+            map.fitBounds(bounds, {
+              padding: { top: 64, bottom: 72, left: 48, right: 68 },
+              maxZoom: 13.5,
+              duration: 0,
+            });
+          }
+          syncOverlayPositions();
+        });
 
         setGlReady(true);
         syncOverlayPositions();
@@ -293,6 +316,7 @@ export function RestaurantMapView({
 
     return () => {
       disposed = true;
+      if (resizeRaf) window.cancelAnimationFrame(resizeRaf);
       mapRef.current = null;
       setGlReady(false);
       if (mapInstance) {
@@ -550,7 +574,8 @@ export function RestaurantMapView({
         <div className="dl-map-pill-meta">
           <span className="dl-map-status-chip">
             {mappable.length} {mappable.length === 1 ? 'place' : 'places'} on map
-            {!isOnline ? ' · Offline' : ''}
+            {unmappedCount > 0 ? ` · ${unmappedCount} ${isOnline ? 'locating' : 'offline'}` : ''}
+            {!isOnline && unmappedCount === 0 ? ' · Offline' : ''}
           </span>
         </div>
 
@@ -645,13 +670,6 @@ export function RestaurantMapView({
           )}
         </AnimatePresence>
       </div>
-
-      {unmappedCount > 0 && (
-        <p className="dl-map-footnote">
-          {unmappedCount} {unmappedCount === 1 ? 'place is' : 'places are'} missing map coordinates
-          {isOnline ? ' — locating them automatically in the background.' : ' (will locate when back online).'}
-        </p>
-      )}
     </section>
   );
 }
