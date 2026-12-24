@@ -55,6 +55,21 @@ export interface DishGeoHint {
 }
 
 const GEO_HINTS_KEY = 'dishGeoHints';
+const ID_REMAPS_KEY = 'idRemaps';
+const MAX_ID_REMAPS = 200;
+
+type StoredOutboxItem =
+  | (Omit<Extract<OutboxItem, { type: 'createDish' }>, 'photoBlob'> & {
+      photoBlob?: Blob | null;
+      photoBytes?: ArrayBuffer | null;
+      photoMime?: string | null;
+    })
+  | (Omit<Extract<OutboxItem, { type: 'updateDish' }>, 'photoBlob'> & {
+      photoBlob?: Blob | null;
+      photoBytes?: ArrayBuffer | null;
+      photoMime?: string | null;
+    })
+  | Exclude<OutboxItem, { type: 'createDish' | 'updateDish' }>;
 
 let dbPromise: Promise<IDBDatabase | null> | null = null;
 
@@ -79,8 +94,12 @@ function openDb(): Promise<IDBDatabase | null> {
         }
       };
       req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
+      req.onerror = () => {
+        dbPromise = null;
+        resolve(null);
+      };
     } catch {
+      dbPromise = null;
       resolve(null);
     }
   });
@@ -154,13 +173,65 @@ export async function saveCachedAuth(authenticated: boolean): Promise<void> {
   }
 }
 
+async function serializeOutboxItem(item: OutboxItem): Promise<StoredOutboxItem> {
+  if (item.type !== 'createDish' && item.type !== 'updateDish') {
+    return item;
+  }
+  const { photoBlob, ...rest } = item;
+  if (!photoBlob) {
+    return { ...rest, photoBytes: null, photoMime: null };
+  }
+  try {
+    // Store raw ArrayBuffer + MIME instead of Blob so mobile WebKit/iOS Safari IndexedDB never fails on Blob cloning.
+    const photoBytes = await photoBlob.arrayBuffer();
+    return { ...rest, photoBytes, photoMime: photoBlob.type || 'image/jpeg' };
+  } catch {
+    return { ...rest, photoBlob };
+  }
+}
+
+function deserializeOutboxItem(stored: StoredOutboxItem): OutboxItem {
+  if (stored.type !== 'createDish' && stored.type !== 'updateDish') {
+    return stored as OutboxItem;
+  }
+  let photoBlob: Blob | null = null;
+  if (stored.photoBytes instanceof ArrayBuffer && stored.photoBytes.byteLength > 0) {
+    photoBlob = new Blob([stored.photoBytes], { type: stored.photoMime || 'image/jpeg' });
+  } else if (stored.photoBlob instanceof Blob) {
+    photoBlob = stored.photoBlob;
+  }
+  if (stored.type === 'createDish') {
+    return {
+      id: stored.id,
+      type: 'createDish',
+      createdAt: stored.createdAt,
+      tempDishId: stored.tempDishId,
+      tempRestaurantId: stored.tempRestaurantId,
+      payload: stored.payload,
+      photoBlob,
+      hasPhoto: stored.hasPhoto,
+      placeName: stored.placeName,
+    };
+  }
+  return {
+    id: stored.id,
+    type: 'updateDish',
+    createdAt: stored.createdAt,
+    dishId: stored.dishId,
+    restaurantId: stored.restaurantId,
+    tempTargetRestaurantId: stored.tempTargetRestaurantId,
+    payload: stored.payload,
+    photoBlob,
+  };
+}
+
 export async function loadOutbox(): Promise<OutboxItem[]> {
   const db = await openDb();
   if (!db) return [];
   try {
     const tx = db.transaction(OUTBOX_STORE, 'readonly');
-    const items = await txRequest<OutboxItem[]>(tx.objectStore(OUTBOX_STORE).getAll());
-    return (items ?? []).sort((a, b) => a.createdAt - b.createdAt);
+    const items = await txRequest<StoredOutboxItem[]>(tx.objectStore(OUTBOX_STORE).getAll());
+    return (items ?? []).map(deserializeOutboxItem).sort((a, b) => a.createdAt - b.createdAt);
   } catch {
     return [];
   }
@@ -170,8 +241,9 @@ export async function putOutboxItem(item: OutboxItem): Promise<void> {
   const db = await openDb();
   if (!db) return;
   try {
+    const stored = await serializeOutboxItem(item);
     const tx = db.transaction(OUTBOX_STORE, 'readwrite');
-    await txRequest(tx.objectStore(OUTBOX_STORE).put(item));
+    await txRequest(tx.objectStore(OUTBOX_STORE).put(stored));
   } catch {
     // Ignore storage errors.
   }
@@ -186,6 +258,126 @@ export async function removeOutboxItem(id: string): Promise<void> {
   } catch {
     // Ignore storage errors.
   }
+}
+
+/** Rewrites any queued outbox item referencing an optimistic temp ID to its resolved server ID. */
+export function rewriteOutboxItemIds(item: OutboxItem, oldId: string, newId: string): OutboxItem {
+  if (!oldId || !newId || oldId === newId) return item;
+  if (item.type === 'createDish') {
+    const matchesRest = item.payload.restaurantId === oldId || item.tempRestaurantId === oldId;
+    if (!matchesRest) return item;
+    return {
+      ...item,
+      tempRestaurantId: item.tempRestaurantId === oldId ? null : item.tempRestaurantId,
+      payload: {
+        ...item.payload,
+        restaurantId: item.payload.restaurantId === oldId ? newId : item.payload.restaurantId,
+        restaurantName: item.payload.restaurantId === oldId ? undefined : item.payload.restaurantName,
+      },
+    };
+  }
+  if (item.type === 'updateDish') {
+    const dishChanged = item.dishId === oldId;
+    const restChanged = item.restaurantId === oldId;
+    const targetChanged = item.payload.restaurantId === oldId || item.tempTargetRestaurantId === oldId;
+    if (!dishChanged && !restChanged && !targetChanged) return item;
+    return {
+      ...item,
+      dishId: dishChanged ? newId : item.dishId,
+      restaurantId: restChanged ? newId : item.restaurantId,
+      tempTargetRestaurantId: item.tempTargetRestaurantId === oldId ? null : item.tempTargetRestaurantId,
+      payload: targetChanged
+        ? {
+            ...item.payload,
+            restaurantId: newId,
+            restaurantName: undefined,
+            restaurantArea: undefined,
+            restaurantAddress: undefined,
+            lat: undefined,
+            lng: undefined,
+            externalPlaceId: undefined,
+          }
+        : item.payload,
+    };
+  }
+  if (item.type === 'deleteDish') {
+    if (item.dishId !== oldId && item.restaurantId !== oldId) return item;
+    return {
+      ...item,
+      dishId: item.dishId === oldId ? newId : item.dishId,
+      restaurantId: item.restaurantId === oldId ? newId : item.restaurantId,
+    };
+  }
+  if (item.type === 'updateRestaurant' || item.type === 'deleteRestaurant') {
+    if (item.restaurantId !== oldId) return item;
+    return { ...item, restaurantId: newId };
+  }
+  return item;
+}
+
+export async function rewriteStoredOutboxIds(oldId: string, newId: string): Promise<void> {
+  await rewriteStoredOutboxIdsBatch([[oldId, newId]]);
+}
+
+export async function rewriteStoredOutboxIdsBatch(entries: ReadonlyArray<readonly [string, string]>): Promise<void> {
+  const valid = entries.filter(([oldId, newId]) => Boolean(oldId && newId && oldId !== newId));
+  if (valid.length === 0) return;
+  const items = await loadOutbox();
+  for (const item of items) {
+    let rewritten = item;
+    for (const [oldId, newId] of valid) {
+      rewritten = rewriteOutboxItemIds(rewritten, oldId, newId);
+    }
+    if (rewritten !== item) {
+      await putOutboxItem(rewritten);
+    }
+  }
+}
+
+function readLocalIdRemaps(): Record<string, string> {
+  try {
+    const raw = window.localStorage.getItem(`dishbook.${ID_REMAPS_KEY}`);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalIdRemaps(map: Record<string, string>): void {
+  try {
+    window.localStorage.setItem(`dishbook.${ID_REMAPS_KEY}`, JSON.stringify(map));
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+export async function loadIdRemaps(): Promise<Record<string, string>> {
+  const stored = await kvGet<Record<string, string>>(ID_REMAPS_KEY);
+  return { ...readLocalIdRemaps(), ...(stored ?? {}) };
+}
+
+export async function saveIdRemaps(entries: ReadonlyArray<readonly [string, string]>): Promise<void> {
+  const valid = entries.filter(([oldId, newId]) => Boolean(oldId && newId && oldId !== newId));
+  if (valid.length === 0) return;
+  const current = await loadIdRemaps();
+  const next: Record<string, string> = { ...current };
+  for (const [oldId, newId] of valid) {
+    next[oldId] = newId;
+  }
+  const keys = Object.keys(next);
+  if (keys.length > MAX_ID_REMAPS) {
+    for (const k of keys.slice(0, keys.length - MAX_ID_REMAPS)) {
+      delete next[k];
+    }
+  }
+  writeLocalIdRemaps(next);
+  await kvSet(ID_REMAPS_KEY, next);
+}
+
+export async function saveIdRemap(oldId: string, newId: string): Promise<void> {
+  await saveIdRemaps([[oldId, newId]]);
 }
 
 function readLocalGeoHints(): Record<string, DishGeoHint> {
@@ -238,4 +430,5 @@ export async function removeDishGeoHint(dishId: string): Promise<void> {
   writeLocalGeoHints(next);
   await kvSet(GEO_HINTS_KEY, next);
 }
+
 

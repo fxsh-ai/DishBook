@@ -15,7 +15,7 @@ import {
   type NearbyResponse,
   type RestaurantWithDishes,
 } from '../domain/types';
-import { ForkKnife, MapPin, Plus } from '../icons';
+import { ClockCounterClockwise, ForkKnife, MapPin, Plus } from '../icons';
 
 export interface PlacePickerSectionProps {
   active: boolean;
@@ -24,6 +24,7 @@ export interface PlacePickerSectionProps {
   restaurants: RestaurantWithDishes[];
   initialCoords?: { lat: number; lng: number } | null;
   photoGps?: { lat: number; lng: number } | null;
+  recentPlace?: SelectedRestaurantTarget | null;
   autoPick?: boolean;
   isOnline?: boolean;
   searchLabel?: string;
@@ -39,6 +40,7 @@ export function PlacePickerSection({
   restaurants,
   initialCoords = null,
   photoGps = null,
+  recentPlace = null,
   autoPick = false,
   isOnline = true,
   searchLabel = 'Restaurant name',
@@ -204,10 +206,28 @@ export function PlacePickerSection({
   }, [active, nearby, onSelect, query, suggestions]);
 
   const typedName = query.trim();
+  const normalizedTyped = typedName.toLowerCase();
+  const showRecentPlace = Boolean(
+    recentPlace &&
+      (!normalizedTyped ||
+        recentPlace.name.trim().toLowerCase().includes(normalizedTyped) ||
+        recentPlace.area.trim().toLowerCase().includes(normalizedTyped)),
+  );
+  const filteredSuggestions = useMemo(() => {
+    if (!showRecentPlace || !recentPlace) return suggestions;
+    const recentName = recentPlace.name.trim().toLowerCase();
+    return suggestions.filter((s) => {
+      if (recentPlace.id && s.target.id === recentPlace.id) return false;
+      if (recentPlace.externalPlaceId && s.target.externalPlaceId === recentPlace.externalPlaceId) return false;
+      return s.target.name.trim().toLowerCase() !== recentName;
+    });
+  }, [recentPlace, showRecentPlace, suggestions]);
+
   const newPlaceArea = nearby?.currentArea ?? realRestaurants[0]?.area ?? 'Unknown';
   const showNewPlaceRow =
     typedName.length > 0 &&
-    !suggestions.some((s) => s.target.name.trim().toLowerCase() === typedName.toLowerCase());
+    !(showRecentPlace && recentPlace?.name.trim().toLowerCase() === normalizedTyped) &&
+    !filteredSuggestions.some((s) => s.target.name.trim().toLowerCase() === normalizedTyped);
 
   function editQuery(next: string) {
     autoPickArmed.current = false;
@@ -217,12 +237,25 @@ export function PlacePickerSection({
   return (
     <div className="dl-picker">
       <SearchInput value={query} onChange={editQuery} label={searchLabel} />
-      {locating && suggestions.length === 0 ? (
+      {locating && filteredSuggestions.length === 0 && !showRecentPlace ? (
         <Skeleton shape="text" lines={3} />
       ) : (
-        (suggestions.length > 0 || showNewPlaceRow) && (
+        (showRecentPlace || filteredSuggestions.length > 0 || showNewPlaceRow) && (
           <ListGroup className="dl-suggestions">
-            {suggestions.map((s) => (
+            {showRecentPlace && recentPlace && (
+              <ListRow
+                key={`recent-${recentPlace.id ?? recentPlace.name}`}
+                title={recentPlace.name}
+                meta={`Last used · ${recentPlace.area}`}
+                icon={<ClockCounterClockwise size={18} />}
+                iconTone="accent"
+                onClick={() => {
+                  autoPickArmed.current = false;
+                  onSelect(recentPlace);
+                }}
+              />
+            )}
+            {filteredSuggestions.map((s) => (
               <ListRow
                 key={s.key}
                 title={s.target.name}

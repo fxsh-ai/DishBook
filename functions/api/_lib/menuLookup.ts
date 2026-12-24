@@ -21,7 +21,7 @@ interface MenuCacheRow {
 const MENU_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const CUISINE_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_MENU_ITEMS = 80;
-const MAX_HTML_CHARS = 240_000;
+const MAX_HTML_CHARS = 380_000;
 
 const PUBLIC_HEADERS = {
   'User-Agent':
@@ -448,20 +448,20 @@ const CUISINE_KEYWORDS: Array<[RegExp, string]> = [
   [/korean|kbbq|tofu house|soondubu|galbi|kimchi|kfood|pocha|bap|bonchon/i, 'korean'],
   [/pho|banh mi|vietnamese|saigon|hanoi/i, 'vietnamese'],
   [/thai|pad thai|bangkok|siam/i, 'thai'],
-  [/dim sum|dumpling|szechuan|sichuan|hunan|cantonese|chinese|noodle|wok|peking|shanghai/i, 'chinese'],
+  [/dim sum|dumpling|szechuan|sichuan|hunan|cantonese|chinese|noodle|wok|peking|shanghai|asian/i, 'chinese'],
   [/pizza|pizzeria|pie|slice|neapolitan/i, 'pizza'],
   [/italian|trattoria|osteria|ristorante|pasta|focaccia|cucina/i, 'italian'],
   [/french|brasserie|creperie|crepe|patisserie|boulangerie/i, 'french'],
-  [/taco|taqueria|mexican|burrito|cantina|birria|oaxaca|el /i, 'mexican'],
-  [/cuban|cubana|havana|latin|empanada|rumba|arepa|peruvian|colombian/i, 'cuban'],
+  [/taco|taqueria|mexican|tex[-_ ]?mex|burrito|cantina|birria|oaxaca|el /i, 'mexican'],
+  [/cuban|cubana|cubaans|havana|latin|empanada|rumba|arepa|peruvian|colombian|caribbean|spanish|tapas|brazilian/i, 'cuban'],
   [/indian|curry|tandoori|biryani|masala|naan|dosa|tikka/i, 'indian'],
-  [/steakhouse|steak|chophouse|grill/i, 'steakhouse'],
+  [/steakhouse|steak[_ ]?house|steak|chophouse|grill/i, 'steakhouse'],
   [/seafood|oyster|lobster|crab|fish|poke|raw bar/i, 'seafood'],
   [/bagel|deli|bodega|sub|sandwich/i, 'deli'],
   [/brunch|breakfast|pancake|waffle|egg/i, 'brunch'],
-  [/cafe|coffee|bakery|roasters|espresso|tea|boba|donut|gelato|ice cream/i, 'cafe'],
-  [/mediterranean|greek|shawarma|falafel|gyro|kebab|pita|hummus|turkish|lebanese|halal/i, 'mediterranean'],
-  [/burger|tavern|diner|pub|bistro|bar|wings|bbq|barbecue|kitchen|house/i, 'american'],
+  [/cafe|coffee|bakery|roasters|espresso|tea|boba|bubble[_ ]?tea|donut|gelato|ice[_ ]?cream|dessert/i, 'cafe'],
+  [/mediterranean|greek|shawarma|falafel|gyro|kebab|pita|hummus|turkish|lebanese|halal|middle[_ ]?eastern|israeli/i, 'mediterranean'],
+  [/american|burger|tavern|diner|pub|bistro|bar|wings|bbq|barbecue|kitchen|house|healthy|salad|regional/i, 'american'],
 ];
 
 /** Validates an outbound URL against SSRF rules: public hostname, standard HTTP(S) port, no IPs or local hosts. */
@@ -602,7 +602,7 @@ export function extractMenuItemsFromHtml(html: string): string[] {
 
   // 2. Headings or list titles directly followed by a price ($12 or $14.50).
   const pricePairRegex =
-    /<(?:h[3-6]|strong|dt|span|p)[^>]*>([^<]{3,65})<\/(?:h[3-6]|strong|dt|span|p)>[\s\S]{0,180}?\$\s*\d{1,3}(?:\.\d{2})?/gi;
+    /<(?:h[2-6]|strong|b|dt|span|p|div|li|td)[^>]*>([^<]{3,65})<\/(?:h[2-6]|strong|b|dt|span|p|div|li|td)>[\s\S]{0,180}?\$\s*\d{1,3}(?:\.\d{2})?/gi;
   while ((m = pricePairRegex.exec(stripped)) !== null && names.length < MAX_MENU_ITEMS * 2) {
     if (m[1]) names.push(m[1]);
   }
@@ -712,6 +712,103 @@ async function discoverViaGooglePlaces(
   }
 }
 
+function extractWebsiteAndCuisine(tags?: Record<string, string | undefined>): {
+  website: string | null;
+  cuisine: string | null;
+} {
+  if (!tags) return { website: null, cuisine: null };
+  return {
+    website:
+      tags.menu?.trim() ||
+      tags.website?.trim() ||
+      tags['contact:website']?.trim() ||
+      tags.url?.trim() ||
+      null,
+    cuisine: tags.cuisine?.trim() || null,
+  };
+}
+
+function parseOsmExternalId(externalPlaceId?: string | null): { kind: 'node' | 'way' | 'relation'; id: string } | null {
+  if (!externalPlaceId) return null;
+  const match = externalPlaceId.trim().match(/^osm:(N|W|R|node|way|relation)\/(\d+)$/i);
+  if (!match?.[1] || !match[2]) return null;
+  const rawKind = match[1].toLowerCase();
+  const kind = rawKind === 'w' || rawKind === 'way' ? 'way' : rawKind === 'r' || rawKind === 'relation' ? 'relation' : 'node';
+  return { kind, id: match[2] };
+}
+
+async function fetchOsmElementTags(
+  kind: 'node' | 'way' | 'relation',
+  osmId: string,
+  fetchImpl: typeof fetch,
+): Promise<{ website: string | null; cuisine: string | null }> {
+  try {
+    const res = await fetchImpl(`https://api.openstreetmap.org/api/0.6/${kind}/${osmId}.json`, {
+      headers: {
+        'User-Agent': 'DishbookFamilyPWA/1.0 (personal family food log)',
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(3500),
+    });
+    if (!res.ok) return { website: null, cuisine: null };
+    const data = (await res.json()) as { elements?: Array<{ tags?: Record<string, string | undefined> }> };
+    return extractWebsiteAndCuisine(data.elements?.[0]?.tags);
+  } catch {
+    return { website: null, cuisine: null };
+  }
+}
+
+async function discoverViaPhotonAndOsm(
+  name: string,
+  lat: number | null,
+  lng: number | null,
+  externalPlaceId: string | null,
+  fetchImpl: typeof fetch,
+): Promise<{ website: string | null; cuisine: string | null }> {
+  const direct = parseOsmExternalId(externalPlaceId);
+  if (direct) {
+    const directRes = await fetchOsmElementTags(direct.kind, direct.id, fetchImpl);
+    if (directRes.website || directRes.cuisine) return directRes;
+  }
+
+  const targetNorm = normalizeRestaurantName(name);
+  if (!targetNorm) return { website: null, cuisine: null };
+
+  try {
+    const params = new URLSearchParams({ q: name, limit: '4', lang: 'en' });
+    if (lat !== null && lng !== null && Number.isFinite(lat) && Number.isFinite(lng)) {
+      params.set('lat', lat.toFixed(5));
+      params.set('lon', lng.toFixed(5));
+      params.set('location_bias_scale', '0.2');
+    }
+    for (const tag of ['amenity:restaurant', 'amenity:cafe', 'amenity:fast_food', 'amenity:bakery', 'amenity:bar']) {
+      params.append('osm_tag', tag);
+    }
+    const res = await fetchImpl(`https://photon.komoot.io/api/?${params.toString()}`, {
+      headers: { 'User-Agent': 'DishbookFamilyPWA/1.0 (personal family food log)' },
+      signal: AbortSignal.timeout(3500),
+    });
+    if (!res.ok) return { website: null, cuisine: null };
+    const data = (await res.json()) as {
+      features?: Array<{ properties?: { osm_type?: string; osm_id?: number; name?: string } }>;
+    };
+    for (const f of data.features ?? []) {
+      const p = f.properties;
+      if (!p?.osm_id || !p.name) continue;
+      const hitNorm = normalizeRestaurantName(p.name);
+      if (hitNorm !== targetNorm && !hitNorm.includes(targetNorm) && !targetNorm.includes(hitNorm)) continue;
+      const kind = p.osm_type === 'W' ? 'way' : p.osm_type === 'R' ? 'relation' : 'node';
+      const tags = await fetchOsmElementTags(kind, String(p.osm_id), fetchImpl);
+      if (tags.website || tags.cuisine) return tags;
+      break;
+    }
+  } catch {
+    // Fall through to Overpass/Nominatim
+  }
+
+  return { website: null, cuisine: null };
+}
+
 async function discoverViaOsm(
   name: string,
   lat: number | null,
@@ -729,7 +826,7 @@ async function discoverViaOsm(
         'User-Agent': 'DishbookFamilyPWA/1.0 (personal family food log)',
       },
       body: `data=${encodeURIComponent(query)}`,
-      signal: AbortSignal.timeout(4000),
+      signal: AbortSignal.timeout(3500),
     });
     if (!res.ok) return { website: null, cuisine: null };
     const body = (await res.json()) as { elements?: Array<{ tags?: Record<string, string | undefined> }> };
@@ -738,15 +835,7 @@ async function discoverViaOsm(
       if (!elName) continue;
       const elNorm = normalizeRestaurantName(elName);
       if (elNorm === targetNorm || elNorm.includes(targetNorm) || targetNorm.includes(elNorm)) {
-        return {
-          website:
-            el.tags?.['menu']?.trim() ||
-            el.tags?.['website']?.trim() ||
-            el.tags?.['contact:website']?.trim() ||
-            el.tags?.['url']?.trim() ||
-            null,
-          cuisine: el.tags?.['cuisine']?.trim() || null,
-        };
+        return extractWebsiteAndCuisine(el.tags);
       }
     }
   } catch {
@@ -870,16 +959,8 @@ async function discoverViaNominatim(
       if (rowNorm && rowNorm !== targetNorm && !rowNorm.includes(targetNorm) && !targetNorm.includes(rowNorm)) {
         continue;
       }
-      const tags = row.extratags;
-      if (!tags) continue;
-      const website =
-        tags.menu?.trim() ||
-        tags.website?.trim() ||
-        tags['contact:website']?.trim() ||
-        tags.url?.trim() ||
-        null;
-      const cuisine = tags.cuisine?.trim() || null;
-      if (website || cuisine) return { website, cuisine };
+      const extracted = extractWebsiteAndCuisine(row.extratags);
+      if (extracted.website || extracted.cuisine) return extracted;
     }
   } catch {
     // Ignore Nominatim lookup errors
@@ -895,6 +976,7 @@ export async function lookupRestaurantMenu(
     area?: string | null;
     lat?: number | null;
     lng?: number | null;
+    externalPlaceId?: string | null;
   },
   fetchImpl: typeof fetch = fetch,
 ): Promise<MenuLookupResult> {
@@ -902,22 +984,25 @@ export async function lookupRestaurantMenu(
   const cleanArea = params.area?.trim() || null;
   const lat = typeof params.lat === 'number' && Number.isFinite(params.lat) ? params.lat : null;
   const lng = typeof params.lng === 'number' && Number.isFinite(params.lng) ? params.lng : null;
+  const externalPlaceId = params.externalPlaceId?.trim() || null;
 
   const cacheKey = params.restaurantId
     ? `id:${params.restaurantId}`
-    : `name:${normalizeRestaurantName(cleanName)}|${(cleanArea ?? '').toLowerCase()}`;
+    : externalPlaceId
+      ? `ext:${externalPlaceId}`
+      : `name:${normalizeRestaurantName(cleanName)}|${(cleanArea ?? '').toLowerCase()}`;
 
   const now = Date.now();
   const cached = await readMenuCache(env, cacheKey);
-  if (cached) {
+  if (cached && cached.source !== 'none') {
     const ttl = cached.source === 'menu' ? MENU_CACHE_TTL_MS : CUISINE_CACHE_TTL_MS;
     if (now - cached.fetched_at < ttl) {
       try {
         const items = JSON.parse(cached.items_json) as string[];
-        if (Array.isArray(items)) {
+        if (Array.isArray(items) && items.length > 0) {
           return {
             items,
-            source: cached.source === 'menu' ? 'menu' : cached.source === 'cuisine' ? 'cuisine' : 'none',
+            source: cached.source === 'menu' ? 'menu' : 'cuisine',
             cuisine: cached.cuisine,
             menuUrl: cached.menu_url,
           };
@@ -929,13 +1014,18 @@ export async function lookupRestaurantMenu(
   }
 
   const googleKey = env.GOOGLE_PLACES_API_KEY?.trim() || '';
-  const [googleInfo, osmInfo, nominatimInfo] = await Promise.all([
+  const [googleInfo, photonOsmInfo, nominatimInfo] = await Promise.all([
     googleKey
       ? discoverViaGooglePlaces(cleanName, cleanArea, lat, lng, googleKey, fetchImpl)
       : Promise.resolve({ website: null, types: [] as string[] }),
-    discoverViaOsm(cleanName, lat, lng, fetchImpl),
+    discoverViaPhotonAndOsm(cleanName, lat, lng, externalPlaceId, fetchImpl),
     discoverViaNominatim(cleanName, cleanArea, fetchImpl),
   ]);
+
+  let osmInfo = photonOsmInfo;
+  if (!osmInfo.website && !osmInfo.cuisine && !nominatimInfo.website && !nominatimInfo.cuisine) {
+    osmInfo = await discoverViaOsm(cleanName, lat, lng, fetchImpl);
+  }
 
   let candidateUrl =
     (osmInfo.website ? isSafePublicHttpUrl(osmInfo.website) : null) ??
@@ -995,6 +1085,8 @@ export async function lookupRestaurantMenu(
     };
   }
 
-  await writeMenuCache(env, cacheKey, result, now);
+  if (result.items.length > 0) {
+    await writeMenuCache(env, cacheKey, result, now);
+  }
   return result;
 }

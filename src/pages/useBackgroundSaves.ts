@@ -11,12 +11,16 @@ import {
   type UpdateDishPayload,
 } from '../domain/api';
 import {
+  loadIdRemaps,
   loadOutbox,
   putOutboxItem,
   remapDishGeoHint,
   removeDishGeoHint,
   removeOutboxItem,
+  rewriteOutboxItemIds,
+  rewriteStoredOutboxIdsBatch,
   saveDishGeoHint,
+  saveIdRemaps,
   type DishGeoHint,
   type OutboxItem,
 } from '../domain/offlineStore';
@@ -35,6 +39,7 @@ export interface BackgroundCreateDishJob {
 export interface BackgroundUpdateDishJob {
   dishId: string;
   restaurantId: string;
+  tempTargetRestaurantId?: string | null;
   payload: Omit<UpdateDishPayload, 'photo'>;
   photoPromise: Promise<Blob | null> | null;
   previewUrl?: string | null;
@@ -70,29 +75,40 @@ function isRetryableNetworkError(err: unknown): boolean {
   if (err instanceof ApiError) {
     return err.status === 408 || err.status === 429 || err.status >= 500;
   }
-  return true;
+  if (err instanceof TypeError) return true;
+  return err instanceof DOMException && err.name === 'AbortError';
 }
 
+const RETRY_DELAYS_MS = [3_000, 6_000, 12_000, 20_000] as const;
+
 export function useBackgroundSaves({
+  authReady = true,
   onOptimisticApply,
   onDishCreated,
   onDishUpdated,
   onDishDeleted,
   onRestaurantUpdated,
   onRestaurantDeleted,
+  onTempRestaurantResolved,
   onOutboxLoaded,
   onViewPlace,
   onAuthExpired,
 }: {
+  authReady?: boolean;
   onOptimisticApply: (item: OutboxItem) => void;
   onDishCreated: (
     created: { dish: Dish; restaurant: Restaurant },
     tempIds?: { tempDishId?: string; tempRestaurantId?: string | null },
   ) => void;
-  onDishUpdated: (dish: Dish, movedToRestaurant?: Restaurant) => void;
+  onDishUpdated: (
+    dish: Dish,
+    movedToRestaurant?: Restaurant,
+    tempTargetRestaurantId?: string | null,
+  ) => void;
   onDishDeleted: (restaurantId: string, dishId: string) => void;
   onRestaurantUpdated: (restaurant: Restaurant) => void;
   onRestaurantDeleted: (restaurantId: string) => void;
+  onTempRestaurantResolved?: (tempId: string, realId: string) => void;
   onOutboxLoaded?: (items: OutboxItem[]) => void;
   onViewPlace: (restaurantId: string) => void;
   onAuthExpired?: () => void;
@@ -100,25 +116,98 @@ export function useBackgroundSaves({
   const toast = useToast();
   const [pendingCount, setPendingCount] = useState(0);
   const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
+
   const queueRef = useRef<OutboxItem[]>([]);
   const runningRef = useRef(false);
+  const drainRequestedRef = useRef(false);
   const idRemapRef = useRef<Map<string, string>>(new Map());
+  const pendingPhotosRef = useRef<Map<string, Promise<Blob | null>>>(new Map());
   const retryTimerRef = useRef<number | null>(null);
+  const retryAttemptRef = useRef(0);
+  const authReadyRef = useRef(authReady);
+  authReadyRef.current = authReady;
+
+  // Keep toast and callbacks in refs so `drain` stays referentially stable and never cancels its retry timer on toast updates.
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+  const callbacksRef = useRef({
+    onOptimisticApply,
+    onDishCreated,
+    onDishUpdated,
+    onDishDeleted,
+    onRestaurantUpdated,
+    onRestaurantDeleted,
+    onTempRestaurantResolved,
+    onOutboxLoaded,
+    onViewPlace,
+    onAuthExpired,
+  });
+  callbacksRef.current = {
+    onOptimisticApply,
+    onDishCreated,
+    onDishUpdated,
+    onDishDeleted,
+    onRestaurantUpdated,
+    onRestaurantDeleted,
+    onTempRestaurantResolved,
+    onOutboxLoaded,
+    onViewPlace,
+    onAuthExpired,
+  };
 
   const remapId = (id: string | undefined): string | undefined => {
     if (!id) return id;
-    return idRemapRef.current.get(id) ?? id;
+    let current = id;
+    for (let hops = 0; hops < 4; hops += 1) {
+      const next = idRemapRef.current.get(current);
+      if (!next || next === current) break;
+      current = next;
+    }
+    return current;
   };
+
+  const applyIdRemaps = useCallback(
+    async (entries: ReadonlyArray<{ oldId: string; newId: string; isRestaurant?: boolean }>) => {
+      const valid = entries.filter((e) => Boolean(e.oldId && e.newId && e.oldId !== e.newId));
+      if (valid.length === 0) return;
+      for (const { oldId, newId } of valid) {
+        idRemapRef.current.set(oldId, newId);
+        queueRef.current = queueRef.current.map((queued) => rewriteOutboxItemIds(queued, oldId, newId));
+      }
+      const pairs = valid.map(({ oldId, newId }) => [oldId, newId] as const);
+      await saveIdRemaps(pairs);
+      await rewriteStoredOutboxIdsBatch(pairs);
+      for (const { oldId, newId, isRestaurant } of valid) {
+        if (isRestaurant) {
+          callbacksRef.current.onTempRestaurantResolved?.(oldId, newId);
+        }
+      }
+    },
+    [],
+  );
 
   const syncCount = useCallback(() => {
     setPendingCount(queueRef.current.length);
   }, []);
 
+  const clearRetryTimer = useCallback(() => {
+    if (retryTimerRef.current !== null) {
+      window.clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+  }, []);
+
   const drain = useCallback(async () => {
-    if (runningRef.current) return;
+    if (!authReadyRef.current) return;
+    if (runningRef.current) {
+      drainRequestedRef.current = true;
+      return;
+    }
     if (queueRef.current.length === 0) {
       setSyncing(false);
+      setSyncError(null);
       return;
     }
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -127,121 +216,168 @@ export function useBackgroundSaves({
       return;
     }
 
+    clearRetryTimer();
     runningRef.current = true;
     setSyncing(true);
+    setSyncError(null);
+    let processedAny = false;
+    let blockedByError = false;
 
     try {
       while (queueRef.current.length > 0) {
+        if (!authReadyRef.current) break;
         if (typeof navigator !== 'undefined' && navigator.onLine === false) {
           setIsOnline(false);
+          blockedByError = true;
           break;
         }
         const item = queueRef.current[0]!;
         try {
+          // Await any in-flight client photo compression right before uploading so queue order stays strictly FIFO.
+          let photoBlob: Blob | null =
+            item.type === 'createDish' || item.type === 'updateDish' ? item.photoBlob : null;
+          const pendingPhoto = pendingPhotosRef.current.get(item.id);
+          if (pendingPhoto) {
+            photoBlob = (await pendingPhoto.catch(() => null)) ?? photoBlob;
+            pendingPhotosRef.current.delete(item.id);
+          }
+
+          const remaps: Array<{ oldId: string; newId: string; isRestaurant?: boolean }> = [];
+          let afterRemove: (() => void) | null = null;
+
           if (item.type === 'createDish') {
             const isUnplaced =
               item.payload.restaurantId === UNPLACED_RESTAURANT_ID ||
               (!item.payload.restaurantId && !item.payload.restaurantName);
-            const resolvedRestaurantId = isUnplaced ? UNPLACED_RESTAURANT_ID : remapId(item.payload.restaurantId);
+            const rawRestId = item.payload.restaurantId ? remapId(item.payload.restaurantId) : undefined;
+            const resolvedRestaurantId = isUnplaced
+              ? UNPLACED_RESTAURANT_ID
+              : rawRestId && !rawRestId.startsWith('temp-')
+                ? rawRestId
+                : undefined;
             const createsPlace = !isUnplaced && !resolvedRestaurantId;
             const result = await createDish({
               ...item.payload,
               restaurantId: resolvedRestaurantId,
               restaurantName: createsPlace ? item.payload.restaurantName || item.placeName : undefined,
-              photo: item.photoBlob,
+              photo: photoBlob,
             });
             if (item.tempDishId) {
-              idRemapRef.current.set(item.tempDishId, result.dish.id);
+              remaps.push({ oldId: item.tempDishId, newId: result.dish.id, isRestaurant: false });
               void remapDishGeoHint(item.tempDishId, result.dish.id);
             }
-            if (item.tempRestaurantId) idRemapRef.current.set(item.tempRestaurantId, result.restaurant.id);
-            onDishCreated(result, {
-              tempDishId: item.tempDishId,
-              tempRestaurantId: item.tempRestaurantId,
-            });
-            toast.add({
-              type: 'success',
-              title: isUnplaced ? 'Saved to Needs a place' : 'Saved',
-              description: isUnplaced
-                ? 'Assign a location whenever you are ready.'
-                : formatSavedDishDescription(
-                    item.payload.name,
-                    item.payload.rating,
-                    item.hasPhoto || item.photoBlob !== null,
-                    result.restaurant.name,
-                  ),
-              actionProps: {
-                children: 'View',
-                onClick: () => onViewPlace(result.restaurant.id),
-              },
-            });
+            const resolvedTempPlace = item.tempRestaurantId ?? (rawRestId?.startsWith('temp-') ? rawRestId : null);
+            if (resolvedTempPlace) {
+              remaps.push({ oldId: resolvedTempPlace, newId: result.restaurant.id, isRestaurant: true });
+            }
+            afterRemove = () => {
+              callbacksRef.current.onDishCreated(result, {
+                tempDishId: item.tempDishId,
+                tempRestaurantId: resolvedTempPlace,
+              });
+              toastRef.current.add({
+                type: 'success',
+                title: isUnplaced ? 'Saved to Needs a place' : 'Saved',
+                description: isUnplaced
+                  ? 'Assign a location whenever you are ready.'
+                  : formatSavedDishDescription(
+                      item.payload.name,
+                      item.payload.rating,
+                      item.hasPhoto || photoBlob !== null,
+                      result.restaurant.name,
+                    ),
+                actionProps: {
+                  children: 'View',
+                  onClick: () => callbacksRef.current.onViewPlace(result.restaurant.id),
+                },
+              });
+            };
           } else if (item.type === 'updateDish') {
             const dishId = remapId(item.dishId) ?? item.dishId;
-            const remappedTargetId = item.payload.restaurantId ? remapId(item.payload.restaurantId) : undefined;
+            const rawTargetId = item.payload.restaurantId ? remapId(item.payload.restaurantId) : undefined;
+            const remappedTargetId = rawTargetId && !rawTargetId.startsWith('temp-') ? rawTargetId : undefined;
+            const tempTargetId =
+              item.tempTargetRestaurantId ?? (rawTargetId?.startsWith('temp-') ? rawTargetId : null);
             const result = await updateDish(dishId, {
               ...item.payload,
               restaurantId: remappedTargetId,
-              photo: item.photoBlob,
+              photo: photoBlob,
             });
-            if (item.tempTargetRestaurantId && result.restaurant) {
-              idRemapRef.current.set(item.tempTargetRestaurantId, result.restaurant.id);
+            if (tempTargetId && result.restaurant) {
+              remaps.push({ oldId: tempTargetId, newId: result.restaurant.id, isRestaurant: true });
             }
             if (result.restaurant && result.restaurant.id !== UNPLACED_RESTAURANT_ID) {
               void removeDishGeoHint(dishId);
             }
             const movedPlace = result.restaurant;
-            onDishUpdated(result.dish, movedPlace);
-            toast.add(
-              movedPlace
-                ? {
-                    type: 'success',
-                    title: `Moved to ${movedPlace.name}`,
-                    actionProps: {
-                      children: 'View',
-                      onClick: () => onViewPlace(movedPlace.id),
-                    },
-                  }
-                : { type: 'success', title: 'Dish updated' },
-            );
+            afterRemove = () => {
+              callbacksRef.current.onDishUpdated(result.dish, movedPlace, tempTargetId);
+              toastRef.current.add(
+                movedPlace
+                  ? {
+                      type: 'success',
+                      title: `Moved to ${movedPlace.name}`,
+                      actionProps: {
+                        children: 'View',
+                        onClick: () => callbacksRef.current.onViewPlace(movedPlace.id),
+                      },
+                    }
+                  : { type: 'success', title: 'Dish updated' },
+              );
+            };
           } else if (item.type === 'deleteDish') {
             const dishId = remapId(item.dishId) ?? item.dishId;
             const restaurantId = remapId(item.restaurantId) ?? item.restaurantId;
             await deleteDish(dishId);
             void removeDishGeoHint(dishId);
-            onDishDeleted(restaurantId, dishId);
+            afterRemove = () => callbacksRef.current.onDishDeleted(restaurantId, dishId);
           } else if (item.type === 'updateRestaurant') {
             const restaurantId = remapId(item.restaurantId) ?? item.restaurantId;
             const result = await updateRestaurant(restaurantId, item.payload);
-            onRestaurantUpdated(result.restaurant);
-            toast.add({ type: 'success', title: 'Place updated' });
+            afterRemove = () => {
+              callbacksRef.current.onRestaurantUpdated(result.restaurant);
+              toastRef.current.add({ type: 'success', title: 'Place updated' });
+            };
           } else if (item.type === 'deleteRestaurant') {
             const restaurantId = remapId(item.restaurantId) ?? item.restaurantId;
             await deleteRestaurant(restaurantId);
-            onRestaurantDeleted(restaurantId);
+            afterRemove = () => callbacksRef.current.onRestaurantDeleted(restaurantId);
           }
 
+          // Delete the synced item BEFORE rewriting remaining stored outbox items so IndexedDB never resurrects it.
           queueRef.current.shift();
           await removeOutboxItem(item.id);
+          if (remaps.length > 0) {
+            await applyIdRemaps(remaps);
+          }
+          afterRemove?.();
+          retryAttemptRef.current = 0;
+          processedAny = true;
           syncCount();
         } catch (err) {
           if (err instanceof ApiError && err.status === 401) {
-            onAuthExpired?.();
+            blockedByError = true;
+            callbacksRef.current.onAuthExpired?.();
             break;
           }
           if (isRetryableNetworkError(err)) {
-            // Keep safely persisted in IndexedDB; retry when connection returns or on a gentle backoff.
-            if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current);
+            blockedByError = true;
+            const delay = RETRY_DELAYS_MS[Math.min(retryAttemptRef.current, RETRY_DELAYS_MS.length - 1)]!;
+            retryAttemptRef.current += 1;
+            setSyncError(err instanceof ApiError ? err.message : 'Connection issue. Retrying automatically.');
+            clearRetryTimer();
             retryTimerRef.current = window.setTimeout(() => {
               retryTimerRef.current = null;
               void drain();
-            }, 15_000);
+            }, delay);
             break;
           }
           // Non-retryable 4xx validation error: drop from head and notify with Retry option.
           queueRef.current.shift();
+          pendingPhotosRef.current.delete(item.id);
           await removeOutboxItem(item.id);
           syncCount();
-          toast.add({
+          toastRef.current.add({
             type: 'error',
             title: item.type === 'createDish' ? `Could not save to ${item.placeName}` : 'Could not sync change',
             description: err instanceof ApiError ? err.message : 'Something went wrong.',
@@ -260,43 +396,63 @@ export function useBackgroundSaves({
     } finally {
       runningRef.current = false;
       setSyncing(false);
+      if (processedAny && queueRef.current.length === 0) {
+        setSyncError(null);
+      }
+      if (drainRequestedRef.current) {
+        drainRequestedRef.current = false;
+        if (!blockedByError && queueRef.current.length > 0 && authReadyRef.current) {
+          void drain();
+        }
+      }
     }
-  }, [
-    onAuthExpired,
-    onDishCreated,
-    onDishDeleted,
-    onDishUpdated,
-    onRestaurantDeleted,
-    onRestaurantUpdated,
-    onViewPlace,
-    syncCount,
-    toast,
-  ]);
+  }, [applyIdRemaps, clearRetryTimer, syncCount]);
 
-  // Hydrate persisted offline outbox from IndexedDB on startup.
+  // Hydrate persisted offline outbox and ID remaps from IndexedDB once on startup.
   useEffect(() => {
     let cancelled = false;
-    void loadOutbox().then((stored) => {
-      if (cancelled || stored.length === 0) return;
-      // Avoid duplicates if enqueue ran before IndexedDB finished opening.
+    void Promise.all([loadIdRemaps(), loadOutbox()]).then(([remaps, stored]) => {
+      if (cancelled) return;
+      for (const [k, v] of Object.entries(remaps)) {
+        idRemapRef.current.set(k, v);
+      }
+      if (stored.length === 0) return;
+      const rewrittenStored = stored.map((item) => {
+        let next = item;
+        for (const [oldId, newId] of idRemapRef.current.entries()) {
+          next = rewriteOutboxItemIds(next, oldId, newId);
+        }
+        return next;
+      });
       const existingIds = new Set(queueRef.current.map((i) => i.id));
-      const merged = [...stored.filter((s) => !existingIds.has(s.id)), ...queueRef.current].sort(
+      const merged = [...rewrittenStored.filter((s) => !existingIds.has(s.id)), ...queueRef.current].sort(
         (a, b) => a.createdAt - b.createdAt,
       );
       queueRef.current = merged;
       syncCount();
-      onOutboxLoaded?.(merged);
-      void drain();
+      callbacksRef.current.onOutboxLoaded?.(merged);
+      if (authReadyRef.current) {
+        void drain();
+      }
     });
     return () => {
       cancelled = true;
     };
-  }, [drain, onOutboxLoaded, syncCount]);
+  }, [drain, syncCount]);
+
+  // Start draining automatically as soon as the session unlocks.
+  useEffect(() => {
+    if (authReady && queueRef.current.length > 0) {
+      retryAttemptRef.current = 0;
+      void drain();
+    }
+  }, [authReady, drain]);
 
   // Automatically flush outbox when regaining connectivity or returning to the app.
   useEffect(() => {
     const handleOnline = () => {
       setIsOnline(true);
+      retryAttemptRef.current = 0;
       void drain();
     };
     const handleOffline = () => {
@@ -305,6 +461,7 @@ export function useBackgroundSaves({
     const handleVisible = () => {
       if (document.visibilityState === 'visible' && navigator.onLine) {
         setIsOnline(true);
+        retryAttemptRef.current = 0;
         void drain();
       }
     };
@@ -315,22 +472,22 @@ export function useBackgroundSaves({
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
       document.removeEventListener('visibilitychange', handleVisible);
-      if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current);
+      clearRetryTimer();
     };
-  }, [drain]);
+  }, [clearRetryTimer, drain]);
 
   const enqueueItem = useCallback(
     (item: OutboxItem) => {
       queueRef.current.push(item);
       syncCount();
-      onOptimisticApply(item);
+      callbacksRef.current.onOptimisticApply(item);
       void putOutboxItem(item).then(() => drain());
     },
-    [drain, onOptimisticApply, syncCount],
+    [drain, syncCount],
   );
 
   const enqueueCreate = useCallback(
-    (job: BackgroundCreateDishJob) => {
+    (job: BackgroundCreateDishJob): { tempDishId: string; tempRestaurantId: string | null } => {
       const now = Date.now();
       const id = makeTempId('outbox');
       const tempDishId = makeTempId('temp-dish');
@@ -343,94 +500,116 @@ export function useBackgroundSaves({
         void saveDishGeoHint(tempDishId, job.geoHint);
       }
 
-      const commitWithPhoto = (photoBlob: Blob | null) => {
-        const item: OutboxItem = {
-          id,
-          type: 'createDish',
-          createdAt: now,
-          tempDishId,
-          tempRestaurantId,
-          payload: { ...job.payload, eatenAt: job.payload.eatenAt ?? now },
-          photoBlob,
-          hasPhoto: job.hasPhoto || photoBlob !== null,
-          placeName: job.placeName,
-        };
-        enqueueItem(item);
-        if (job.autoSaved) {
-          toast.add({
-            type: 'info',
-            title: isOnline ? 'Auto-saved' : 'Auto-saved offline',
-            description: isUnplaced
-              ? 'Saved to Needs a place.'
-              : formatSavedDishDescription(
-                  job.payload.name,
-                  job.payload.rating,
-                  item.hasPhoto,
-                  job.placeName,
-                ),
-          });
-        } else if (!isOnline) {
-          toast.add({
-            type: 'info',
-            title: 'Saved on device',
-            description: 'Will sync automatically when back online.',
-          });
-        }
+      const item: OutboxItem = {
+        id,
+        type: 'createDish',
+        createdAt: now,
+        tempDishId,
+        tempRestaurantId,
+        payload: { ...job.payload, eatenAt: job.payload.eatenAt ?? now },
+        photoBlob: null,
+        hasPhoto: job.hasPhoto || job.photoPromise !== null,
+        placeName: job.placeName,
       };
 
       if (job.photoPromise) {
-        void job.photoPromise
-          .then((blob) => commitWithPhoto(blob))
-          .catch(() => commitWithPhoto(null));
-      } else {
-        commitWithPhoto(null);
+        const photoTask = job.photoPromise
+          .then(async (blob) => {
+            if (blob) {
+              const queued = queueRef.current.find((q) => q.id === id);
+              if (queued && queued.type === 'createDish') {
+                queued.photoBlob = blob;
+                queued.hasPhoto = true;
+                callbacksRef.current.onOptimisticApply(queued);
+                await putOutboxItem(queued);
+              }
+            }
+            return blob;
+          })
+          .catch(() => null);
+        pendingPhotosRef.current.set(id, photoTask);
       }
+
+      enqueueItem(item);
+      if (job.autoSaved) {
+        toastRef.current.add({
+          type: 'info',
+          title: isOnline ? 'Auto-saved' : 'Auto-saved offline',
+          description: isUnplaced
+            ? 'Saved to Needs a place.'
+            : formatSavedDishDescription(
+                job.payload.name,
+                job.payload.rating,
+                item.hasPhoto,
+                job.placeName,
+              ),
+        });
+      } else if (!isOnline) {
+        toastRef.current.add({
+          type: 'info',
+          title: 'Saved on device',
+          description: 'Will sync automatically when back online.',
+        });
+      }
+
+      return { tempDishId, tempRestaurantId };
     },
-    [enqueueItem, isOnline, toast],
+    [enqueueItem, isOnline],
   );
 
   const enqueueUpdate = useCallback(
-    (job: BackgroundUpdateDishJob) => {
+    (job: BackgroundUpdateDishJob): { tempTargetRestaurantId: string | null } => {
       const now = Date.now();
       const id = makeTempId('outbox');
       const tempTargetRestaurantId =
-        !job.payload.restaurantId && job.payload.restaurantName ? makeTempId('temp-place') : null;
+        job.tempTargetRestaurantId ??
+        (!job.payload.restaurantId && job.payload.restaurantName ? makeTempId('temp-place') : null);
 
-      const commitWithPhoto = (photoBlob: Blob | null) => {
-        const item: OutboxItem = {
-          id,
-          type: 'updateDish',
-          createdAt: now,
-          dishId: job.dishId,
-          restaurantId: job.restaurantId,
-          tempTargetRestaurantId,
-          payload: job.payload,
-          photoBlob,
-        };
-        enqueueItem(item);
-        if (job.autoSaved) {
-          toast.add({
-            type: 'info',
-            title: isOnline ? 'Auto-saved' : 'Auto-saved offline',
-          });
-        } else if (!isOnline) {
-          toast.add({
-            type: 'info',
-            title: 'Saved on device',
-            description: 'Will sync automatically when back online.',
-          });
-        }
+      const item: OutboxItem = {
+        id,
+        type: 'updateDish',
+        createdAt: now,
+        dishId: job.dishId,
+        restaurantId: job.restaurantId,
+        tempTargetRestaurantId,
+        payload: job.payload,
+        photoBlob: null,
       };
 
       if (job.photoPromise) {
-        void job.photoPromise
-          .then((blob) => commitWithPhoto(blob))
-          .catch(() => commitWithPhoto(null));
-      } else {
-        commitWithPhoto(null);
+        const photoTask = job.photoPromise
+          .then(async (blob) => {
+            if (blob) {
+              const queued = queueRef.current.find((q) => q.id === id);
+              if (queued && queued.type === 'updateDish') {
+                queued.photoBlob = blob;
+                callbacksRef.current.onOptimisticApply(queued);
+                await putOutboxItem(queued);
+              }
+            }
+            return blob;
+          })
+          .catch(() => null);
+        pendingPhotosRef.current.set(id, photoTask);
       }
+
+      enqueueItem(item);
+      if (job.autoSaved) {
+        toastRef.current.add({
+          type: 'info',
+          title: isOnline ? 'Auto-saved' : 'Auto-saved offline',
+        });
+      } else if (!isOnline) {
+        toastRef.current.add({
+          type: 'info',
+          title: 'Saved on device',
+          description: 'Will sync automatically when back online.',
+        });
+      }
+
+      return { tempTargetRestaurantId };
     },
-    [enqueueItem, isOnline, toast],
+    [enqueueItem, isOnline],
   );
 
   const enqueueDeleteDish = useCallback(
@@ -456,13 +635,13 @@ export function useBackgroundSaves({
         payload: job.payload,
       });
       if (job.autoSaved) {
-        toast.add({
+        toastRef.current.add({
           type: 'info',
           title: isOnline ? 'Auto-saved' : 'Auto-saved offline',
         });
       }
     },
-    [enqueueItem, isOnline, toast],
+    [enqueueItem, isOnline],
   );
 
   const enqueueDeleteRestaurant = useCallback(
@@ -477,11 +656,17 @@ export function useBackgroundSaves({
     [enqueueItem],
   );
 
+  const syncNow = useCallback(() => {
+    retryAttemptRef.current = 0;
+    return drain();
+  }, [drain]);
+
   return {
     pendingCount,
     syncing,
+    syncError,
     isOnline,
-    syncNow: drain,
+    syncNow,
     enqueueCreate,
     enqueueUpdate,
     enqueueDeleteDish,
@@ -489,3 +674,4 @@ export function useBackgroundSaves({
     enqueueDeleteRestaurant,
   };
 }
+

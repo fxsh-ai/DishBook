@@ -1075,6 +1075,18 @@ body {
   max-inline-size: 100%;
 }
 
+.dl-sync-retry-pill {
+  pointer-events: auto;
+  background: var(--color-surface-overlay);
+  box-shadow: var(--shadow-lg);
+}
+
+.dl-unplaced-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
 .dl-offline-pill {
   display: inline-flex;
   align-items: center;
@@ -1096,6 +1108,12 @@ body {
 }
 
 /* Google & Yelp external ratings */
+.dl-ext-ratings-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
 .dl-ext-ratings {
   display: flex;
   flex-wrap: wrap;
@@ -1109,6 +1127,7 @@ body {
 
 .dl-ext-badge {
   font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
 }
 
 .dl-ext-link {
@@ -1141,6 +1160,34 @@ body {
 
 .dl-ext-out {
   color: var(--color-fg-subtle);
+}
+
+.dl-ext-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.dl-ext-edit-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.dl-ext-edit-error {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--color-danger-text);
+}
+
+.dl-ext-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
 }
 
 /* Dark-mode open-source OpenStreetMap view */

@@ -42,9 +42,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     const staleMissingRatings =
       !ext ||
       ((ext.google_rating === null || ext.yelp_rating === null) &&
-        (now - ext.fetched_at >= RATING_RETRY_COOLDOWN_MS ||
-          (hasGoogle && ext.google_rating === null) ||
-          (hasYelp && ext.yelp_rating === null)));
+        now - ext.fetched_at >= RATING_RETRY_COOLDOWN_MS);
     return missingCoords || missingArea || staleMissingRatings;
   });
 

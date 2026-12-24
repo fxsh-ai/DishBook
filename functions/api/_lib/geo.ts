@@ -101,7 +101,7 @@ async function lookupWithGooglePlaces(
       locationRestriction: {
         circle: {
           center: { latitude: lat, longitude: lng },
-          radius: 1500,
+          radius: 350,
         },
       },
     }),
@@ -173,16 +173,18 @@ const OVERPASS_ENDPOINTS = [
   'https://overpass.kumi.systems/api/interpreter',
 ] as const;
 
+const NEARBY_SEARCH_RADIUS_METERS = 350;
+
 async function fetchOverpassPlaces(
   lat: number,
   lng: number,
   fetchImpl: typeof fetch,
 ): Promise<OverpassElement[]> {
-  const query = `[out:json][timeout:6];(node["amenity"~"^(restaurant|cafe|fast_food|bar|pub|bakery|ice_cream|food_court)$"](around:1500,${lat.toFixed(
+  const query = `[out:json][timeout:5];(node["amenity"~"^(restaurant|cafe|fast_food|bar|pub|bakery|ice_cream|food_court)$"](around:${NEARBY_SEARCH_RADIUS_METERS},${lat.toFixed(
     6,
-  )},${lng.toFixed(6)});way["amenity"~"^(restaurant|cafe|fast_food|bar|pub|bakery|ice_cream|food_court)$"](around:1500,${lat.toFixed(
+  )},${lng.toFixed(6)});way["amenity"~"^(restaurant|cafe|fast_food|bar|pub|bakery|ice_cream|food_court)$"](around:${NEARBY_SEARCH_RADIUS_METERS},${lat.toFixed(
     6,
-  )},${lng.toFixed(6)}););out center 25;`;
+  )},${lng.toFixed(6)}););out center 20;`;
 
   for (const endpoint of OVERPASS_ENDPOINTS) {
     try {
@@ -193,7 +195,7 @@ async function fetchOverpassPlaces(
           'User-Agent': 'DishbookFamilyPWA/1.0 (personal family food log)',
         },
         body: `data=${encodeURIComponent(query)}`,
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.timeout(3500),
       });
       if (!res.ok) continue;
       const body = (await res.json()) as { elements?: OverpassElement[] };
@@ -251,7 +253,39 @@ const ADMIN_OSM_VALUES = new Set([
   'primary',
   'secondary',
   'tertiary',
+  'unclassified',
+  'suburb',
+  'neighbourhood',
+  'hamlet',
 ]);
+
+async function fetchPhotonNearbyPlaces(
+  lat: number,
+  lng: number,
+  fetchImpl: typeof fetch,
+): Promise<PhotonFeature[]> {
+  const params = new URLSearchParams({
+    lat: lat.toFixed(6),
+    lon: lng.toFixed(6),
+    radius: (NEARBY_SEARCH_RADIUS_METERS / 1000).toFixed(2),
+    limit: '15',
+    lang: 'en',
+  });
+  for (const tag of FOOD_OSM_TAGS) {
+    params.append('osm_tag', tag);
+  }
+  try {
+    const res = await fetchImpl(`https://photon.komoot.io/reverse?${params.toString()}`, {
+      headers: { 'User-Agent': 'DishbookFamilyPWA/1.0 (personal family food log)' },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { features?: PhotonFeature[] };
+    return data.features ?? [];
+  } catch {
+    return [];
+  }
+}
 
 async function searchTextWithGooglePlaces(
   query: string,
@@ -331,6 +365,7 @@ function mapPhotonFeatures(
   lng: number | null,
   seen: Set<string>,
   skipAdmin: boolean,
+  fallbackArea?: string | null,
 ): ExternalNearbyPlace[] {
   const out: ExternalNearbyPlace[] = [];
   for (const f of features) {
@@ -342,7 +377,7 @@ function mapPhotonFeatures(
     const [pLng, pLat] = coords;
     if (typeof pLat !== 'number' || typeof pLng !== 'number') continue;
 
-    const area = p?.city || p?.town || p?.village || p?.locality || p?.district || 'Nearby';
+    const area = p?.city || p?.town || p?.village || p?.locality || p?.district || fallbackArea || 'Nearby';
     const dedupeKey = `${normalizeRestaurantName(name)}|${area.toLowerCase()}`;
     if (seen.has(dedupeKey)) continue;
     seen.add(dedupeKey);
@@ -375,25 +410,94 @@ async function queryPhoton(
   if (lat !== null && lng !== null && Number.isFinite(lat) && Number.isFinite(lng)) {
     params.set('lat', lat.toFixed(5));
     params.set('lon', lng.toFixed(5));
-    params.set('location_bias_scale', '0.5');
+    params.set('location_bias_scale', '0.2');
   }
   if (foodOnly) {
     for (const tag of FOOD_OSM_TAGS) {
       params.append('osm_tag', tag);
     }
   }
-  const res = await fetchImpl(`https://photon.komoot.io/api/?${params.toString()}`, {
-    headers: { 'User-Agent': 'DishbookFamilyPWA/1.0 (personal family food log)' },
-    signal: AbortSignal.timeout(4500),
+  try {
+    const res = await fetchImpl(`https://photon.komoot.io/api/?${params.toString()}`, {
+      headers: { 'User-Agent': 'DishbookFamilyPWA/1.0 (personal family food log)' },
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { features?: PhotonFeature[] };
+    return data.features ?? [];
+  } catch {
+    return [];
+  }
+}
+
+async function searchTextWithNominatim(
+  query: string,
+  lat: number | null,
+  lng: number | null,
+  seen: Set<string>,
+  fetchImpl: typeof fetch,
+): Promise<ExternalNearbyPlace[]> {
+  const params = new URLSearchParams({
+    q: query,
+    format: 'jsonv2',
+    addressdetails: '1',
+    limit: '8',
   });
-  if (!res.ok) return [];
-  const data = (await res.json()) as { features?: PhotonFeature[] };
-  return data.features ?? [];
+  if (lat !== null && lng !== null && Number.isFinite(lat) && Number.isFinite(lng)) {
+    const dLat = 0.22;
+    const dLng = 0.28;
+    params.set('viewbox', `${(lng - dLng).toFixed(4)},${(lat + dLat).toFixed(4)},${(lng + dLng).toFixed(4)},${(lat - dLat).toFixed(4)}`);
+    params.set('bounded', '0');
+  }
+  try {
+    const res = await fetchImpl(`https://nominatim.openstreetmap.org/search?${params.toString()}`, {
+      headers: { 'User-Agent': 'DishbookFamilyPWA/1.0 (personal family food log)', Accept: 'application/json' },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return [];
+    const rows = (await res.json()) as Array<{
+      osm_type?: string;
+      osm_id?: number;
+      name?: string;
+      type?: string;
+      category?: string;
+      lat?: string;
+      lon?: string;
+      display_name?: string;
+      address?: NominatimAddress;
+    }>;
+    const out: ExternalNearbyPlace[] = [];
+    for (const row of rows) {
+      const name = row.name?.trim();
+      const pLat = row.lat ? Number(row.lat) : NaN;
+      const pLng = row.lon ? Number(row.lon) : NaN;
+      if (!name || !Number.isFinite(pLat) || !Number.isFinite(pLng)) continue;
+      if (row.type && ADMIN_OSM_VALUES.has(row.type)) continue;
+      if (row.category === 'boundary' || row.category === 'highway') continue;
+      const area = extractAreaFromNominatim(row.address) ?? 'Nearby';
+      const dedupeKey = `${normalizeRestaurantName(name)}|${area.toLowerCase()}`;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+      const osmPrefix = row.osm_type === 'way' ? 'W' : row.osm_type === 'relation' ? 'R' : 'N';
+      out.push({
+        externalPlaceId: `osm:${osmPrefix}/${row.osm_id ?? `${pLat},${pLng}`}`,
+        name,
+        area,
+        address: row.display_name?.split(',').slice(0, 3).join(',').trim() || null,
+        lat: pLat,
+        lng: pLng,
+        distanceMeters: lat !== null && lng !== null ? haversineMeters(lat, lng, pLat, pLng) : 0,
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
 }
 
 /**
  * Location-biased restaurant text autocomplete. Uses Google Places when configured,
- * otherwise food-filtered OpenStreetMap Photon with a general fallback.
+ * otherwise food-filtered OpenStreetMap Photon with broad Photon and Nominatim fallbacks.
  */
 export async function searchExternalPlacesByText(
   query: string,
@@ -424,6 +528,11 @@ export async function searchExternalPlacesByText(
       out.push(...mapPhotonFeatures(broadFeatures, lat, lng, seen, true));
     }
 
+    if (out.length < 3) {
+      const nomHits = await searchTextWithNominatim(clean, lat, lng, seen, fetchImpl);
+      out.push(...nomHits);
+    }
+
     if (lat !== null && lng !== null) {
       out.sort((a, b) => a.distanceMeters - b.distanceMeters);
     }
@@ -442,7 +551,7 @@ async function lookupWithOsm(
     lat.toFixed(6),
   )}&lon=${encodeURIComponent(lng.toFixed(6))}&zoom=16&addressdetails=1`;
 
-  const [areaResult, overpassResult] = await Promise.allSettled([
+  const [areaResult, photonResult] = await Promise.allSettled([
     fetchImpl(nominatimUrl, {
       headers: { 'User-Agent': 'DishbookFamilyPWA/1.0 (personal family food log)' },
       signal: AbortSignal.timeout(4500),
@@ -451,40 +560,58 @@ async function lookupWithOsm(
       const body = (await r.json()) as { address?: NominatimAddress };
       return extractAreaFromNominatim(body.address);
     }),
-    fetchOverpassPlaces(lat, lng, fetchImpl),
+    fetchPhotonNearbyPlaces(lat, lng, fetchImpl),
   ]);
 
   const currentArea = areaResult.status === 'fulfilled' ? areaResult.value : null;
-  const elements = overpassResult.status === 'fulfilled' ? overpassResult.value : [];
+  const photonFeatures = photonResult.status === 'fulfilled' ? photonResult.value : [];
 
-  const seenNames = new Set<string>();
-  const places: ExternalNearbyPlace[] = [];
+  const seen = new Set<string>();
+  let places: ExternalNearbyPlace[] = mapPhotonFeatures(
+    photonFeatures,
+    lat,
+    lng,
+    seen,
+    true,
+    currentArea,
+  ).filter((p) => p.distanceMeters <= NEARBY_SEARCH_RADIUS_METERS);
 
-  for (const el of elements) {
-    const name = el.tags?.name?.trim();
-    const pLat = el.lat ?? el.center?.lat;
-    const pLng = el.lon ?? el.center?.lon;
-    if (!name || typeof pLat !== 'number' || typeof pLng !== 'number') continue;
+  // Fall back to Overpass only when Photon returns no nearby food venues.
+  if (places.length === 0) {
+    const elements = await fetchOverpassPlaces(lat, lng, fetchImpl);
+    const seenNames = new Set<string>();
+    const overpassPlaces: ExternalNearbyPlace[] = [];
 
-    const norm = normalizeRestaurantName(name);
-    if (!norm || seenNames.has(norm)) continue;
-    seenNames.add(norm);
+    for (const el of elements) {
+      const name = el.tags?.name?.trim();
+      const pLat = el.lat ?? el.center?.lat;
+      const pLng = el.lon ?? el.center?.lon;
+      if (!name || typeof pLat !== 'number' || typeof pLng !== 'number') continue;
 
-    const area =
-      el.tags?.['addr:city']?.trim() ||
-      currentArea ||
-      el.tags?.['addr:suburb']?.trim() ||
-      'Nearby';
+      const norm = normalizeRestaurantName(name);
+      if (!norm || seenNames.has(norm)) continue;
+      seenNames.add(norm);
 
-    places.push({
-      externalPlaceId: `osm:${el.type}/${el.id}`,
-      name,
-      area,
-      address: buildOsmAddress(el.tags ?? {}),
-      lat: pLat,
-      lng: pLng,
-      distanceMeters: haversineMeters(lat, lng, pLat, pLng),
-    });
+      const area =
+        el.tags?.['addr:city']?.trim() ||
+        currentArea ||
+        el.tags?.['addr:suburb']?.trim() ||
+        'Nearby';
+
+      const dist = haversineMeters(lat, lng, pLat, pLng);
+      if (dist > NEARBY_SEARCH_RADIUS_METERS) continue;
+
+      overpassPlaces.push({
+        externalPlaceId: `osm:${el.type}/${el.id}`,
+        name,
+        area,
+        address: buildOsmAddress(el.tags ?? {}),
+        lat: pLat,
+        lng: pLng,
+        distanceMeters: dist,
+      });
+    }
+    places = overpassPlaces;
   }
 
   places.sort((a, b) => a.distanceMeters - b.distanceMeters);

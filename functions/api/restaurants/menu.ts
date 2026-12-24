@@ -12,6 +12,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const restaurantId = url.searchParams.get('restaurantId')?.trim() || null;
   let name = url.searchParams.get('name')?.trim() || '';
   let area = url.searchParams.get('area')?.trim() || null;
+  let externalPlaceId = url.searchParams.get('externalPlaceId')?.trim() || null;
   const latRaw = url.searchParams.get('lat');
   const lngRaw = url.searchParams.get('lng');
   let lat = latRaw !== null && latRaw !== '' ? Number(latRaw) : null;
@@ -33,6 +34,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       if (!area) area = row.area;
       if (lat === null && row.lat !== null) lat = row.lat;
       if (lng === null && row.lng !== null) lng = row.lng;
+      if (!externalPlaceId && row.external_place_id) externalPlaceId = row.external_place_id;
     }
   }
 
@@ -46,6 +48,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     area,
     lat,
     lng,
+    externalPlaceId,
   });
 
   return jsonResponse(result);

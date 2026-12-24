@@ -66,19 +66,30 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
 
   const nextName = parsed.data.name ?? existing.name;
   const nextNormalized = normalizeRestaurantName(nextName);
+  const nameChanged = nextNormalized !== existing.normalized_name;
   const nextArea = parsed.data.area ?? existing.area;
   const nextAddress = parsed.data.address !== undefined ? parsed.data.address || null : existing.address;
   const nextLat = parsed.data.lat !== undefined ? parsed.data.lat : existing.lat;
   const nextLng = parsed.data.lng !== undefined ? parsed.data.lng : existing.lng;
+  const nextExternalPlaceId = nameChanged ? null : existing.external_place_id;
   const now = Date.now();
 
   await env.DB.prepare(
     `UPDATE restaurants
-     SET name = ?, normalized_name = ?, area = ?, address = ?, lat = ?, lng = ?, updated_at = ?
+     SET name = ?, normalized_name = ?, area = ?, address = ?, lat = ?, lng = ?, external_place_id = ?, updated_at = ?
      WHERE id = ?`,
   )
-    .bind(nextName, nextNormalized, nextArea, nextAddress, nextLat, nextLng, now, id)
+    .bind(nextName, nextNormalized, nextArea, nextAddress, nextLat, nextLng, nextExternalPlaceId, now, id)
     .run();
+
+  if (nameChanged) {
+    await deleteExternalRating(env, id);
+    try {
+      await env.DB.prepare('DELETE FROM restaurant_menus WHERE cache_key = ?').bind(`id:${id}`).run();
+    } catch (err) {
+      if (!(err instanceof Error && /no such table/i.test(err.message))) throw err;
+    }
+  }
 
   const updated: RestaurantRow = {
     ...existing,
@@ -88,10 +99,11 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     address: nextAddress,
     lat: nextLat,
     lng: nextLng,
+    external_place_id: nextExternalPlaceId,
     updated_at: now,
   };
 
-  const extRating = await readExternalRating(env, id);
+  const extRating = nameChanged ? null : await readExternalRating(env, id);
   return jsonResponse({ restaurant: mapRestaurantRow(updated, extRating) });
 };
 

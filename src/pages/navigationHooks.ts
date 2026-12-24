@@ -139,7 +139,11 @@ function placeInHistory(state: unknown): string | null {
  * Keeps the open restaurant in browser history, so the system back button, the browser's own
  * edge swipe and the in-app back button all land on the list.
  */
-export function useRestaurantHistory(): [string | null, (id: string | null) => void] {
+export function useRestaurantHistory(): [
+  string | null,
+  (id: string | null) => void,
+  (oldId: string, newId: string) => void,
+] {
   // A reload on a detail page keeps its history entry, so start from it.
   const [activeId, setActiveId] = useState<string | null>(() => placeInHistory(window.history.state));
   const activeIdRef = useRef(activeId);
@@ -184,7 +188,17 @@ export function useRestaurantHistory(): [string | null, (id: string | null) => v
     }
   }, []);
 
-  return [activeId, navigate];
+  const replaceActiveId = useCallback((oldId: string, newId: string) => {
+    if (!oldId || !newId || oldId === newId) return;
+    if (activeIdRef.current !== oldId) return;
+    activeIdRef.current = newId;
+    if (placeInHistory(window.history.state) === oldId) {
+      window.history.replaceState({ place: newId }, '');
+    }
+    setActiveId(newId);
+  }, []);
+
+  return [activeId, navigate, replaceActiveId];
 }
 
 /**

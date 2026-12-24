@@ -45,6 +45,10 @@ function withComputedStats(restaurant: Restaurant, dishes: Dish[]): RestaurantWi
   };
 }
 
+function isTempRestaurantId(id: string): boolean {
+  return id.startsWith('temp-');
+}
+
 /** Merges a newly created dish and its restaurant into the in-memory list, replacing any optimistic temp IDs. */
 export function mergeCreatedDish(
   restaurants: RestaurantWithDishes[],
@@ -54,14 +58,19 @@ export function mergeCreatedDish(
   const tempDishId = tempIds?.tempDishId;
   const tempRestaurantId = tempIds?.tempRestaurantId;
 
-  // Strip the temporary placeholder dish/restaurant first if it was inserted under a temporary ID.
+  // Strip the temporary placeholder dish (and any emptied temporary restaurant) before merging the synced record.
   let base = restaurants;
-  if (tempRestaurantId && tempRestaurantId !== created.restaurant.id) {
+  if (tempDishId || (tempRestaurantId && tempRestaurantId !== created.restaurant.id)) {
     base = restaurants
       .map((r) => {
-        if (r.id !== tempRestaurantId) return r;
-        const remaining = r.dishes.filter((d) => d.id !== tempDishId);
-        return remaining.length === 0 ? null : withComputedStats(r, remaining);
+        const isTempTarget = Boolean(tempRestaurantId && r.id === tempRestaurantId && r.id !== created.restaurant.id);
+        const hasTempDish = Boolean(tempDishId && r.dishes.some((d) => d.id === tempDishId));
+        if (!isTempTarget && !hasTempDish) return r;
+        const remaining = tempDishId ? r.dishes.filter((d) => d.id !== tempDishId) : r.dishes;
+        if (remaining.length === 0 && (isTempTarget || isTempRestaurantId(r.id) || isUnplacedRestaurant(r))) {
+          return null;
+        }
+        return withComputedStats(r, remaining);
       })
       .filter((r): r is RestaurantWithDishes => r !== null);
   }
@@ -92,17 +101,19 @@ export function mergeCreatedDish(
   return base.map((r, i) => (i === idx ? merged : r));
 }
 
-/** Merges an updated dish into the in-memory list without a full refetch, handling restaurant moves. */
+/** Merges an updated dish into the in-memory list without a full refetch, handling restaurant moves and temp cleanup. */
 export function mergeUpdatedDish(
   restaurants: RestaurantWithDishes[],
   updatedDish: Dish,
   movedToRestaurant?: Restaurant,
+  tempIds?: { tempTargetRestaurantId?: string | null },
 ): RestaurantWithDishes[] {
+  const tempTargetId = tempIds?.tempTargetRestaurantId ?? null;
   const sourceIdx = restaurants.findIndex((r) => r.dishes.some((d) => d.id === updatedDish.id));
   const sourceRestaurant = sourceIdx >= 0 ? restaurants[sourceIdx] ?? null : null;
 
   // Same restaurant update (normal case).
-  if (sourceRestaurant && sourceRestaurant.id === updatedDish.restaurantId) {
+  if (sourceRestaurant && sourceRestaurant.id === updatedDish.restaurantId && !tempTargetId) {
     const nextDishes = sourceRestaurant.dishes.map((d) => (d.id === updatedDish.id ? updatedDish : d));
     const nextRestaurant: Restaurant = {
       ...sourceRestaurant,
@@ -112,12 +123,16 @@ export function mergeUpdatedDish(
     return restaurants.map((r, i) => (i === sourceIdx ? merged : r));
   }
 
-  // Cross-restaurant move (e.g., assigning a place to an unplaced photo).
+  // Cross-restaurant move (e.g., assigning a place to an unplaced photo or resolving a temp target restaurant).
   const afterRemoval = restaurants
     .map((r) => {
-      if (!r.dishes.some((d) => d.id === updatedDish.id)) return r;
-      const remaining = r.dishes.filter((d) => d.id !== updatedDish.id);
-      if (remaining.length === 0 && isUnplacedRestaurant(r)) return null;
+      const isTempGhost =
+        (tempTargetId !== null && r.id === tempTargetId && r.id !== updatedDish.restaurantId) ||
+        (isTempRestaurantId(r.id) && r.id !== updatedDish.restaurantId);
+      const hasDish = r.dishes.some((d) => d.id === updatedDish.id);
+      if (!hasDish && !isTempGhost) return r;
+      const remaining = hasDish ? r.dishes.filter((d) => d.id !== updatedDish.id) : r.dishes;
+      if (remaining.length === 0 && (isUnplacedRestaurant(r) || isTempGhost)) return null;
       return withComputedStats(r, remaining);
     })
     .filter((r): r is RestaurantWithDishes => r !== null);
@@ -129,6 +144,12 @@ export function mergeUpdatedDish(
       ? {
           ...target,
           ...movedToRestaurant,
+          googleRating: movedToRestaurant.googleRating ?? target.googleRating,
+          googleReviewCount: movedToRestaurant.googleReviewCount ?? target.googleReviewCount,
+          googleUrl: movedToRestaurant.googleUrl ?? target.googleUrl,
+          yelpRating: movedToRestaurant.yelpRating ?? target.yelpRating,
+          yelpReviewCount: movedToRestaurant.yelpReviewCount ?? target.yelpReviewCount,
+          yelpUrl: movedToRestaurant.yelpUrl ?? target.yelpUrl,
           updatedAt: Math.max(target.updatedAt, movedToRestaurant.updatedAt, updatedDish.updatedAt),
         }
       : { ...target, updatedAt: Math.max(target.updatedAt, updatedDish.updatedAt) };
@@ -199,11 +220,11 @@ export function mergeEnrichedRestaurants(
       lat: p.lat ?? r.lat,
       lng: p.lng ?? r.lng,
       address: p.address ?? r.address,
-      googleRating: p.googleRating ?? r.googleRating ?? null,
-      googleReviewCount: p.googleReviewCount ?? r.googleReviewCount ?? null,
+      googleRating: p.replaceRatings ? p.googleRating : (p.googleRating ?? r.googleRating ?? null),
+      googleReviewCount: p.replaceRatings ? p.googleReviewCount : (p.googleReviewCount ?? r.googleReviewCount ?? null),
       googleUrl: p.googleUrl ?? r.googleUrl ?? null,
-      yelpRating: p.yelpRating ?? r.yelpRating ?? null,
-      yelpReviewCount: p.yelpReviewCount ?? r.yelpReviewCount ?? null,
+      yelpRating: p.replaceRatings ? p.yelpRating : (p.yelpRating ?? r.yelpRating ?? null),
+      yelpReviewCount: p.replaceRatings ? p.yelpReviewCount : (p.yelpReviewCount ?? r.yelpReviewCount ?? null),
       yelpUrl: p.yelpUrl ?? r.yelpUrl ?? null,
     };
   });

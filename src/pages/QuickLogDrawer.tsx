@@ -39,7 +39,7 @@ export interface QuickLogDrawerProps {
   /** Opens a place's page; the save toast's View action uses it. */
   onViewPlace: (restaurantId: string) => void;
   /** Enqueues a background save so the drawer closes or advances immediately without waiting on the network. */
-  onEnqueueSave?: (job: BackgroundCreateDishJob) => void;
+  onEnqueueSave?: (job: BackgroundCreateDishJob) => { tempDishId: string; tempRestaurantId: string | null } | void;
 }
 
 type Rating = 1 | 2 | 3 | 4 | 5;
@@ -56,6 +56,7 @@ function targetOf(r: RestaurantWithDishes): SelectedRestaurantTarget {
     address: r.address,
     lat: r.lat,
     lng: r.lng,
+    externalPlaceId: r.externalPlaceId,
   };
 }
 
@@ -272,8 +273,10 @@ export function QuickLogDrawer({
       geoHint: isUnplaced ? geoHint : null,
     };
 
+    let assignedTempRestaurantId: string | null = null;
     if (onEnqueueSave) {
-      onEnqueueSave(job);
+      const createdIds = onEnqueueSave(job);
+      assignedTempRestaurantId = createdIds?.tempRestaurantId ?? null;
     } else {
       void (async () => {
         try {
@@ -311,7 +314,7 @@ export function QuickLogDrawer({
     }
 
     if (target) {
-      setSelected(target);
+      setSelected(assignedTempRestaurantId && !target.id ? { ...target, id: assignedTempRestaurantId } : target);
       setPicking(false);
       setQuery('');
     }

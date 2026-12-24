@@ -1,8 +1,11 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mergeUpdatedDish } from '../domain/dishMerge';
 import { parseFamilyNotesText } from '../domain/notesParser';
+import { rewriteOutboxItemIds, type OutboxItem } from '../domain/offlineStore';
 import { extractExifGpsFromJpeg } from '../domain/photoTools';
+import { UNPLACED_RESTAURANT_ID } from '../domain/types';
 import { DishbookApp } from '../pages/DishbookApp';
 
 /** Builds a minimal valid JPEG with an EXIF GPS APP1 segment for testing EXIF GPS extraction. */
@@ -137,6 +140,9 @@ describe('DishbookApp end-to-end UI flows', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    window.history.replaceState(null, '');
   });
 
   it('unlocks with family passcode, groups by region, searches, and opens restaurant detail', async () => {
@@ -688,5 +694,500 @@ describe('DishbookApp end-to-end UI flows', () => {
     expect(screen.getByText('Yelp 4.4')).toBeInTheDocument();
     expect(screen.getByText('Chinatown')).toBeInTheDocument();
     expect(enrichCalls).toBeGreaterThanOrEqual(1);
+  });
+
+  it('renames a place in place without leaving a duplicate restaurant card behind', async () => {
+    const raku = {
+      id: 'r-1',
+      name: 'Raku',
+      area: 'East Village',
+      address: '342 E 6th St',
+      lat: 40.7272,
+      lng: -73.9866,
+      externalPlaceId: null,
+      createdAt: 1000,
+      updatedAt: 2000,
+      dishCount: 1,
+      avgRating: 5,
+      topRating: 5,
+      lastEatenAt: 2000,
+      dishes: [
+        {
+          id: 'd-1',
+          restaurantId: 'r-1',
+          name: 'Niku Udon',
+          rating: 5,
+          notes: null,
+          photoUrl: null,
+          loggedBy: null,
+          eatenAt: 2000,
+          createdAt: 2000,
+          updatedAt: 2000,
+        },
+      ],
+    };
+    let patchBody: Record<string, unknown> | null = null;
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/api/auth/session')) {
+        return new Response(JSON.stringify({ authenticated: true, configured: true }), { status: 200 });
+      }
+      if (url.endsWith('/api/restaurants')) {
+        return new Response(
+          JSON.stringify({
+            restaurants: [raku],
+            areas: [{ area: 'East Village', restaurantCount: 1, dishCount: 1 }],
+            totalRestaurants: 1,
+            totalDishes: 1,
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/api/restaurants/enrich')) {
+        return new Response(JSON.stringify({ updated: [], remaining: 0 }), { status: 200 });
+      }
+      if (url.endsWith('/api/restaurants/r-1') && init?.method === 'PATCH') {
+        patchBody = JSON.parse(String(init.body)) as Record<string, unknown>;
+        return new Response(
+          JSON.stringify({
+            restaurant: {
+              ...raku,
+              name: String(patchBody.name),
+              area: String(patchBody.area),
+              updatedAt: 3000,
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ error: 'Not found' }), { status: 404 });
+    });
+
+    const user = userEvent.setup();
+    render(<DishbookApp />);
+
+    await user.click(await screen.findByRole('button', { name: /Raku/i }));
+    await user.click(await screen.findByRole('button', { name: 'Edit restaurant' }));
+
+    const dialog = await screen.findByRole('dialog');
+    const nameInput = within(dialog).getByLabelText('Name');
+    await user.clear(nameInput);
+    await user.type(nameInput, 'Raku East');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(patchBody).toMatchObject({ name: 'Raku East', area: 'East Village' }));
+    expect(await screen.findByRole('heading', { name: 'Raku East' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Back to restaurants' }));
+    const items = await screen.findAllByRole('listitem');
+    expect(items).toHaveLength(1);
+    expect(items[0]).toHaveTextContent('Raku East');
+    expect(screen.queryByText(/^Raku$/)).not.toBeInTheDocument();
+  });
+
+  it('shows Sync paused retry button when a queued save fails and completes on tap', async () => {
+    const raku = {
+      id: 'r-1',
+      name: 'Raku',
+      area: 'East Village',
+      address: null,
+      lat: null,
+      lng: null,
+      externalPlaceId: null,
+      createdAt: 1000,
+      updatedAt: 2000,
+      dishCount: 0,
+      avgRating: null,
+      topRating: null,
+      lastEatenAt: null,
+      dishes: [],
+    };
+    let postAttempts = 0;
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/api/auth/session')) {
+        return new Response(JSON.stringify({ authenticated: true, configured: true }), { status: 200 });
+      }
+      if (url.endsWith('/api/restaurants')) {
+        return new Response(
+          JSON.stringify({
+            restaurants: [raku],
+            areas: [{ area: 'East Village', restaurantCount: 1, dishCount: 0 }],
+            totalRestaurants: 1,
+            totalDishes: 0,
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/api/restaurants/enrich') || url.includes('/api/restaurants/menu') || url.includes('/api/nearby')) {
+        return new Response(JSON.stringify({ updated: [], remaining: 0, items: [], source: 'none', loggedNearby: [], externalNearby: [] }), { status: 200 });
+      }
+      if (url.endsWith('/api/dishes') && init?.method === 'POST') {
+        postAttempts += 1;
+        if (postAttempts === 1) {
+          return new Response(JSON.stringify({ error: 'Temporary outage' }), { status: 500 });
+        }
+        return new Response(
+          JSON.stringify({
+            dish: {
+              id: 'd-synced-1',
+              restaurantId: 'r-1',
+              name: 'Karaage',
+              rating: 5,
+              notes: null,
+              photoUrl: null,
+              loggedBy: null,
+              eatenAt: 3000,
+              createdAt: 3000,
+              updatedAt: 3000,
+            },
+            restaurant: raku,
+          }),
+          { status: 201 },
+        );
+      }
+      return new Response(JSON.stringify({ error: 'Not found' }), { status: 404 });
+    });
+
+    const user = userEvent.setup();
+    render(<DishbookApp />);
+
+    await user.click(await screen.findByRole('button', { name: /Raku/i }));
+    await user.click(await screen.findByRole('button', { name: /Log dish at Raku/i }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText('Dish name'), 'Karaage');
+    await user.click(within(dialog).getByRole('button', { name: 'Rate 5 out of 5' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save & close' }));
+
+    const retryButton = await screen.findByRole('button', { name: /Sync paused/i }, { timeout: 3000 });
+    expect(postAttempts).toBe(1);
+
+    await user.click(retryButton);
+    await waitFor(() => expect(postAttempts).toBe(2));
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: /Sync paused/i })).not.toBeInTheDocument();
+    });
+    expect(await screen.findByText('Karaage')).toBeInTheDocument();
+  });
+
+  it('supports Next / Save & next in Needs a place and auto-suggests the previously assigned place', async () => {
+    const raku = {
+      id: 'r-1',
+      name: 'Raku',
+      area: 'East Village',
+      address: '342 E 6th St',
+      lat: 40.7272,
+      lng: -73.9866,
+      externalPlaceId: null,
+      createdAt: 1000,
+      updatedAt: 2000,
+      dishCount: 0,
+      avgRating: null,
+      topRating: null,
+      lastEatenAt: null,
+      dishes: [],
+    };
+    const dish1 = {
+      id: 'd-u-1',
+      restaurantId: UNPLACED_RESTAURANT_ID,
+      name: 'Mystery Ramen',
+      rating: null,
+      notes: null,
+      photoUrl: null,
+      loggedBy: null,
+      eatenAt: 2500,
+      createdAt: 2500,
+      updatedAt: 2500,
+    };
+    const dish2 = {
+      id: 'd-u-2',
+      restaurantId: UNPLACED_RESTAURANT_ID,
+      name: 'Mystery Gyoza',
+      rating: null,
+      notes: null,
+      photoUrl: null,
+      loggedBy: null,
+      eatenAt: 2400,
+      createdAt: 2400,
+      updatedAt: 2400,
+    };
+    const unplacedBucket = {
+      id: UNPLACED_RESTAURANT_ID,
+      name: 'Needs a place',
+      area: 'Unplaced',
+      address: null,
+      lat: null,
+      lng: null,
+      externalPlaceId: UNPLACED_RESTAURANT_ID,
+      createdAt: 1000,
+      updatedAt: 2500,
+      dishCount: 2,
+      avgRating: null,
+      topRating: null,
+      lastEatenAt: 2500,
+      dishes: [dish1, dish2],
+    };
+
+    const patchedIds: string[] = [];
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/api/auth/session')) {
+        return new Response(JSON.stringify({ authenticated: true, configured: true }), { status: 200 });
+      }
+      if (url.includes('/api/restaurants/enrich')) {
+        return new Response(JSON.stringify({ updated: [], remaining: 0 }), { status: 200 });
+      }
+      if (url.includes('/api/restaurants/menu')) {
+        return new Response(JSON.stringify({ items: [], source: 'none', menuUrl: null, cuisine: null, cached: false }), {
+          status: 200,
+        });
+      }
+      if (url.includes('/api/nearby')) {
+        return new Response(
+          JSON.stringify({ currentArea: 'East Village', loggedNearby: [], externalNearby: [], source: 'local-only' }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/api/restaurants')) {
+        return new Response(
+          JSON.stringify({
+            restaurants: [raku, unplacedBucket],
+            areas: [{ area: 'East Village', restaurantCount: 1, dishCount: 0 }],
+            totalRestaurants: 1,
+            totalDishes: 2,
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/api/dishes/d-u-') && init?.method === 'PATCH') {
+        const dishId = url.split('/').pop()!;
+        patchedIds.push(dishId);
+        const orig = dishId === 'd-u-1' ? dish1 : dish2;
+        return new Response(
+          JSON.stringify({
+            dish: { ...orig, restaurantId: 'r-1', updatedAt: 3000 },
+            restaurant: raku,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ error: 'Not found' }), { status: 404 });
+    });
+
+    const user = userEvent.setup();
+    render(<DishbookApp />);
+
+    await user.click(await screen.findByRole('button', { name: /Needs a place/i }));
+    await user.click(await screen.findByRole('button', { name: /Mystery Ramen/i }));
+
+    const dialog = await screen.findByRole('dialog');
+    // Skipping an untouched dish via Next advances to the next unplaced dish without sending PATCH.
+    await user.click(within(dialog).getByRole('button', { name: 'Next' }));
+    await waitFor(() => expect(within(dialog).getByLabelText('Dish name')).toHaveValue('Mystery Gyoza'));
+    expect(patchedIds).toEqual([]);
+
+    // Assign Mystery Gyoza to Raku and tap Save & next to advance directly to Mystery Ramen.
+    await user.type(within(dialog).getByLabelText('Assign a restaurant'), 'Raku');
+    await user.click(await within(dialog).findByText('Raku'));
+    await user.click(within(dialog).getByRole('button', { name: 'Save & next' }));
+
+    await waitFor(() => expect(patchedIds).toEqual(['d-u-2']));
+    await waitFor(() => expect(within(dialog).getByLabelText('Dish name')).toHaveValue('Mystery Ramen'));
+
+    // Previously assigned place is auto-suggested as "Last used" on the next dish.
+    expect(await within(dialog).findByText(/Last used/)).toBeInTheDocument();
+    await user.click(within(dialog).getByText('Raku'));
+    await user.click(within(dialog).getByRole('button', { name: 'Save to Raku' }));
+
+    await waitFor(() => expect(patchedIds).toEqual(['d-u-2', 'd-u-1']));
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: /Needs a place/i })).not.toBeInTheDocument();
+    });
+  });
+
+  it('saves Google Maps and Yelp ratings inline and displays them in detail and on the card', async () => {
+    const raku = {
+      id: 'r-1',
+      name: 'Raku',
+      area: 'East Village',
+      address: '342 E 6th St',
+      lat: 40.7272,
+      lng: -73.9866,
+      externalPlaceId: null,
+      googleRating: null,
+      googleReviewCount: null,
+      googleUrl: null,
+      yelpRating: null,
+      yelpReviewCount: null,
+      yelpUrl: null,
+      createdAt: 1000,
+      updatedAt: 2000,
+      dishCount: 1,
+      avgRating: 5,
+      topRating: 5,
+      lastEatenAt: 2000,
+      dishes: [
+        {
+          id: 'd-1',
+          restaurantId: 'r-1',
+          name: 'Niku Udon',
+          rating: 5,
+          notes: null,
+          photoUrl: null,
+          loggedBy: null,
+          eatenAt: 2000,
+          createdAt: 2000,
+          updatedAt: 2000,
+        },
+      ],
+    };
+    let savedRatingsBody: Record<string, unknown> | null = null;
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/api/auth/session')) {
+        return new Response(JSON.stringify({ authenticated: true, configured: true }), { status: 200 });
+      }
+      if (url.endsWith('/api/restaurants')) {
+        return new Response(
+          JSON.stringify({
+            restaurants: [raku],
+            areas: [{ area: 'East Village', restaurantCount: 1, dishCount: 1 }],
+            totalRestaurants: 1,
+            totalDishes: 1,
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/api/restaurants/enrich')) {
+        return new Response(
+          JSON.stringify({ updated: [], remaining: 0, googleConfigured: false, yelpConfigured: false }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/api/restaurants/r-1/ratings') && init?.method === 'PATCH') {
+        savedRatingsBody = JSON.parse(String(init.body)) as Record<string, unknown>;
+        return new Response(
+          JSON.stringify({
+            id: 'r-1',
+            googleRating: savedRatingsBody.googleRating,
+            yelpRating: savedRatingsBody.yelpRating,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ error: 'Not found' }), { status: 404 });
+    });
+
+    const user = userEvent.setup();
+    render(<DishbookApp />);
+
+    await user.click(await screen.findByRole('button', { name: /Raku/i }));
+    await user.click(await screen.findByRole('button', { name: 'Add Google and Yelp ratings' }));
+
+    await user.type(screen.getByLabelText('Google Maps rating'), '4.8');
+    await user.type(screen.getByLabelText('Yelp rating'), '4.5');
+    await user.click(screen.getByRole('button', { name: 'Save ratings' }));
+
+    await waitFor(() => expect(savedRatingsBody).toEqual({ googleRating: 4.8, yelpRating: 4.5 }));
+    expect(await screen.findByText('4.8')).toBeInTheDocument();
+    expect(screen.getByText('4.5')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Back to restaurants' }));
+    expect(await screen.findByText('Google 4.8')).toBeInTheDocument();
+    expect(screen.getByText('Yelp 4.5')).toBeInTheDocument();
+  });
+});
+
+describe('Outbox ID remapping and ghost restaurant cleanup', () => {
+  it('rewrites queued temp restaurant and dish IDs and removes emptied temp places on merge', () => {
+    const queued: OutboxItem = {
+      id: 'ob-1',
+      type: 'updateDish',
+      createdAt: 1000,
+      dishId: 'temp-dish-1',
+      restaurantId: 'temp-place-1',
+      tempTargetRestaurantId: 'temp-place-2',
+      photoBlob: null,
+      payload: {
+        name: 'Tacos',
+        rating: 5,
+        restaurantId: 'temp-place-2',
+      },
+    };
+    const step1 = rewriteOutboxItemIds(queued, 'temp-dish-1', 'd-real-1');
+    const step2 = rewriteOutboxItemIds(step1, 'temp-place-1', 'r-real-1');
+    const rewritten = rewriteOutboxItemIds(step2, 'temp-place-2', 'r-real-2');
+    expect(rewritten).toMatchObject({
+      type: 'updateDish',
+      dishId: 'd-real-1',
+      restaurantId: 'r-real-1',
+      tempTargetRestaurantId: null,
+      payload: { restaurantId: 'r-real-2' },
+    });
+
+    const tempGhost = {
+      id: 'temp-place-2',
+      name: 'New Taco Spot',
+      area: 'Brooklyn',
+      address: null,
+      lat: null,
+      lng: null,
+      externalPlaceId: null,
+      createdAt: 1000,
+      updatedAt: 1000,
+      dishCount: 1,
+      avgRating: 5,
+      topRating: 5,
+      lastEatenAt: 1000,
+      dishes: [
+        {
+          id: 'd-real-1',
+          restaurantId: 'temp-place-2',
+          name: 'Tacos',
+          rating: 5,
+          notes: null,
+          photoUrl: null,
+          loggedBy: null,
+          eatenAt: 1000,
+          createdAt: 1000,
+          updatedAt: 1000,
+        },
+      ],
+    };
+    const merged = mergeUpdatedDish(
+      [tempGhost],
+      {
+        id: 'd-real-1',
+        restaurantId: 'r-real-2',
+        name: 'Tacos',
+        rating: 5,
+        notes: null,
+        photoUrl: null,
+        loggedBy: null,
+        eatenAt: 1000,
+        createdAt: 1000,
+        updatedAt: 2000,
+      },
+      {
+        id: 'r-real-2',
+        name: 'New Taco Spot',
+        area: 'Brooklyn',
+        address: null,
+        lat: null,
+        lng: null,
+        externalPlaceId: null,
+        createdAt: 1000,
+        updatedAt: 2000,
+      },
+      { tempTargetRestaurantId: 'temp-place-2' },
+    );
+
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.id).toBe('r-real-2');
+    expect(merged[0]?.dishes).toHaveLength(1);
   });
 });

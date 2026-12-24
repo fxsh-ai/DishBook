@@ -20,7 +20,7 @@ import { loadDishGeoHint } from '../domain/offlineStore';
 import { compressDishPhoto } from '../domain/photoTools';
 import type { SelectedRestaurantTarget } from '../domain/placeSuggestions';
 import { isUnplacedRestaurant, type Dish, type RestaurantWithDishes } from '../domain/types';
-import { Camera, MapPin, Trash } from '../icons';
+import { ArrowRight, Camera, MapPin, Trash } from '../icons';
 import { DishNameAutocomplete } from './DishNameAutocomplete';
 import { PlacePickerSection } from './PlacePickerSection';
 import { useDeleteDish } from './useDeleteDish';
@@ -35,11 +35,16 @@ export interface EditDishDrawerProps {
   restaurant?: RestaurantWithDishes | null;
   restaurants?: RestaurantWithDishes[];
   userCoords?: { lat: number; lng: number } | null;
+  recentPlace?: SelectedRestaurantTarget | null;
+  queueProgress?: { current: number; total: number } | null;
+  hasNextDish?: boolean;
+  onAdvanceNext?: () => void;
+  onPlaceAssigned?: (target: SelectedRestaurantTarget) => void;
   isOnline?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onUpdated: () => void;
-  onEnqueueUpdate?: (job: BackgroundUpdateDishJob) => void;
+  onEnqueueUpdate?: (job: BackgroundUpdateDishJob) => { tempTargetRestaurantId: string | null } | void;
   onEnqueueDelete?: (restaurantId: string, dishId: string) => void;
 }
 
@@ -49,6 +54,11 @@ export function EditDishDrawer({
   restaurant = null,
   restaurants = [],
   userCoords = null,
+  recentPlace = null,
+  queueProgress = null,
+  hasNextDish = false,
+  onAdvanceNext,
+  onPlaceAssigned,
   isOnline = true,
   open,
   onOpenChange,
@@ -71,8 +81,19 @@ export function EditDishDrawer({
 
   const [cachedDish, setCachedDish] = useState<Dish | null>(dish);
   const activeDish = dish ?? cachedDish;
+  const restaurantRef = useRef(restaurant);
+  restaurantRef.current = restaurant;
+  const restaurantsRef = useRef(restaurants);
+  restaurantsRef.current = restaurants;
+  const activeDishRestaurant = useMemo(() => {
+    if (!activeDish) return null;
+    if (restaurant && restaurant.id === activeDish.restaurantId) return restaurant;
+    return restaurants.find((r) => r.id === activeDish.restaurantId) ?? null;
+  }, [activeDish, restaurant, restaurants]);
   const isUnplacedDish = Boolean(
-    activeDish && isUnplacedRestaurant({ id: activeDish.restaurantId, externalPlaceId: null }),
+    activeDish &&
+      ((activeDishRestaurant && isUnplacedRestaurant(activeDishRestaurant)) ||
+        isUnplacedRestaurant({ id: activeDish.restaurantId, externalPlaceId: null })),
   );
 
   const [name, setName] = useState('');
@@ -118,7 +139,17 @@ export function EditDishDrawer({
     setPlaceQuery('');
     setDetectedArea(null);
     setSavedGeoHint(null);
-    setPickingPlace(isUnplacedRestaurant({ id: dish.restaurantId, externalPlaceId: null }));
+    const currentRestaurant = restaurantRef.current;
+    const dishRestaurant =
+      (currentRestaurant && currentRestaurant.id === dish.restaurantId ? currentRestaurant : null) ??
+      restaurantsRef.current.find((r) => r.id === dish.restaurantId) ??
+      null;
+    setPickingPlace(
+      Boolean(
+        (dishRestaurant && isUnplacedRestaurant(dishRestaurant)) ||
+          isUnplacedRestaurant({ id: dish.restaurantId, externalPlaceId: null }),
+      ),
+    );
 
     let cancelled = false;
     void loadDishGeoHint(dish.id).then((hint) => {
@@ -135,16 +166,19 @@ export function EditDishDrawer({
   );
   const displayedPhoto = removePhoto ? null : (newPreviewUrl ?? activeDish?.photoUrl ?? null);
   const typedPlaceName = placeQuery.trim();
-  const resolvedMoveTarget: SelectedRestaurantTarget | null =
-    pickedPlace ??
-    (pickingPlace && typedPlaceName
-      ? {
-          name: typedPlaceName,
-          area: detectedArea ?? realRestaurants[0]?.area ?? 'Unknown',
-          lat: savedGeoHint?.lat ?? userCoords?.lat ?? null,
-          lng: savedGeoHint?.lng ?? userCoords?.lng ?? null,
-        }
-      : null);
+  const resolvedMoveTarget = useMemo<SelectedRestaurantTarget | null>(
+    () =>
+      pickedPlace ??
+      (pickingPlace && typedPlaceName
+        ? {
+            name: typedPlaceName,
+            area: detectedArea ?? realRestaurants[0]?.area ?? 'Unknown',
+            lat: savedGeoHint?.lat ?? userCoords?.lat ?? null,
+            lng: savedGeoHint?.lng ?? userCoords?.lng ?? null,
+          }
+        : null),
+    [detectedArea, pickedPlace, pickingPlace, realRestaurants, savedGeoHint, typedPlaceName, userCoords],
+  );
 
   function handleEatersChange(nextEaters: string[]) {
     const prevAvg = averageEaterRatings(eaters, eaterRatings);
@@ -213,15 +247,33 @@ export function EditDishDrawer({
     return base;
   }
 
-  async function handleSave(autoSaved = false) {
+  const isDirty = useMemo(() => {
+    if (!activeDish) return false;
+    const effectiveRating = rating ?? averageEaterRatings(eaters, eaterRatings);
+    const normalizedOriginalLoggedBy = formatEaters(
+      parseEaters(activeDish.loggedBy),
+      parseEaterRatings(activeDish.loggedBy),
+    );
+    const moved = Boolean(resolvedMoveTarget && resolvedMoveTarget.id !== activeDish.restaurantId);
+    return (
+      moved ||
+      name.trim() !== activeDish.name ||
+      effectiveRating !== activeDish.rating ||
+      (notes.trim() || null) !== (activeDish.notes ?? null) ||
+      formatEaters(eaters, eaterRatings) !== normalizedOriginalLoggedBy ||
+      Boolean(newPhotoBlob || photoCompressionRef.current) ||
+      (removePhoto && Boolean(activeDish.photoUrl))
+    );
+  }, [activeDish, eaters, eaterRatings, name, newPhotoBlob, notes, rating, removePhoto, resolvedMoveTarget]);
+
+  async function handleSave(autoSaved = false, advanceNext = false) {
     if (!activeDish || saving) return;
     const hasNewPhoto = Boolean(newPhotoBlob || photoCompressionRef.current);
     const photoPromise = newPhotoBlob ? Promise.resolve(newPhotoBlob) : photoCompressionRef.current;
     const payload = buildPayload(hasNewPhoto);
 
     if (onEnqueueUpdate) {
-      skipAutoSaveRef.current = true;
-      onEnqueueUpdate({
+      const queued = onEnqueueUpdate({
         dishId: activeDish.id,
         restaurantId: activeDish.restaurantId,
         payload,
@@ -229,6 +281,18 @@ export function EditDishDrawer({
         previewUrl: newPreviewUrl,
         autoSaved,
       });
+      if (resolvedMoveTarget && isUnplacedDish) {
+        const rememberedTarget =
+          queued?.tempTargetRestaurantId && !resolvedMoveTarget.id
+            ? { ...resolvedMoveTarget, id: queued.tempTargetRestaurantId }
+            : resolvedMoveTarget;
+        onPlaceAssigned?.(rememberedTarget);
+      }
+      if (advanceNext && onAdvanceNext) {
+        onAdvanceNext();
+        return;
+      }
+      skipAutoSaveRef.current = true;
       onOpenChange(false);
       return;
     }
@@ -237,9 +301,24 @@ export function EditDishDrawer({
     setError(null);
     try {
       const photo = photoPromise ? await photoPromise : null;
-      await updateDish(activeDish.id, { ...payload, photo });
+      const updatedRes = await updateDish(activeDish.id, { ...payload, photo });
+      if (resolvedMoveTarget && isUnplacedDish) {
+        const rememberedTarget = updatedRes.restaurant
+          ? {
+              ...resolvedMoveTarget,
+              id: updatedRes.restaurant.id,
+              name: updatedRes.restaurant.name,
+              area: updatedRes.restaurant.area,
+            }
+          : resolvedMoveTarget;
+        onPlaceAssigned?.(rememberedTarget);
+      }
       toast.add({ type: 'success', title: autoSaved ? 'Auto-saved' : 'Dish updated' });
       onUpdated();
+      if (advanceNext && onAdvanceNext) {
+        onAdvanceNext();
+        return;
+      }
       skipAutoSaveRef.current = true;
       onOpenChange(false);
     } catch (err) {
@@ -249,28 +328,22 @@ export function EditDishDrawer({
     }
   }
 
+  function handleNext() {
+    if (!onAdvanceNext || saving) return;
+    if (isDirty) {
+      void handleSave(false, true);
+      return;
+    }
+    onAdvanceNext();
+  }
+
   function handleDismiss() {
     if (skipAutoSaveRef.current || !activeDish) {
       onOpenChange(false);
       return;
     }
-    const effectiveRating = rating ?? averageEaterRatings(eaters, eaterRatings);
-    const normalizedOriginalLoggedBy = formatEaters(
-      parseEaters(activeDish.loggedBy),
-      parseEaterRatings(activeDish.loggedBy),
-    );
-    const moved = Boolean(resolvedMoveTarget && resolvedMoveTarget.id !== activeDish.restaurantId);
-    const isDirty =
-      moved ||
-      name.trim() !== activeDish.name ||
-      effectiveRating !== activeDish.rating ||
-      (notes.trim() || null) !== (activeDish.notes ?? null) ||
-      formatEaters(eaters, eaterRatings) !== normalizedOriginalLoggedBy ||
-      Boolean(newPhotoBlob || photoCompressionRef.current) ||
-      (removePhoto && Boolean(activeDish.photoUrl));
-
     if (isDirty) {
-      void handleSave(true);
+      void handleSave(true, false);
       return;
     }
     onOpenChange(false);
@@ -298,6 +371,12 @@ export function EditDishDrawer({
   }, [pickedPlace?.id, realRestaurants, restaurant]);
 
   const showPlaceRow = restaurants.length > 0 || isUnplacedDish;
+  const showQueueNext = isUnplacedDish && hasNextDish && Boolean(onAdvanceNext);
+  const titleText = pickedPlace
+    ? pickedPlace.name
+    : queueProgress
+      ? `${restaurantName} (${queueProgress.current} of ${queueProgress.total})`
+      : restaurantName;
 
   return (
     <>
@@ -310,7 +389,7 @@ export function EditDishDrawer({
       >
         <Drawer.Content>
           <Drawer.Header action={<CloseButton onClick={handleDismiss} ariaLabel="Close edit dish" />}>
-            <Drawer.Title>{pickedPlace ? pickedPlace.name : restaurantName}</Drawer.Title>
+            <Drawer.Title>{titleText}</Drawer.Title>
           </Drawer.Header>
 
           <Drawer.Body>
@@ -326,6 +405,7 @@ export function EditDishDrawer({
                     restaurants={realRestaurants}
                     initialCoords={userCoords}
                     photoGps={savedGeoHint}
+                    recentPlace={isUnplacedDish ? recentPlace : null}
                     autoPick={false}
                     isOnline={isOnline}
                     searchLabel={isUnplacedDish ? 'Assign a restaurant' : 'Move to restaurant'}
@@ -435,27 +515,65 @@ export function EditDishDrawer({
                 />
               </Field>
 
-              <div className="dl-action-pair">
-                <HoldToConfirm
-                  label="Hold to delete"
-                  confirmedLabel="Deleted"
-                  icon={<Trash size={18} />}
-                  disabled={saving || deletingId !== null || !activeDish}
-                  onConfirm={() => {
-                    if (!activeDish) return;
-                    skipAutoSaveRef.current = true;
-                    if (onEnqueueDelete) {
-                      onEnqueueDelete(activeDish.restaurantId, activeDish.id);
-                      onOpenChange(false);
-                    } else {
-                      void removeDish(activeDish);
-                    }
-                  }}
-                />
-                <Button variant="primary" size="lg" loading={saving} onClick={() => void handleSave(false)}>
-                  {resolvedMoveTarget && isUnplacedDish ? `Save to ${resolvedMoveTarget.name}` : 'Save changes'}
-                </Button>
-              </div>
+              {showQueueNext ? (
+                <div className="dl-unplaced-actions">
+                  <div className="dl-action-pair">
+                    <Button variant="secondary" size="lg" loading={saving} onClick={() => void handleSave(false, false)}>
+                      {resolvedMoveTarget ? `Save to ${resolvedMoveTarget.name}` : 'Save & close'}
+                    </Button>
+                    <Button
+                      variant="primary"
+                      size="lg"
+                      icon={<ArrowRight size={18} />}
+                      loading={saving}
+                      onClick={handleNext}
+                    >
+                      {isDirty ? 'Save & next' : 'Next'}
+                    </Button>
+                  </div>
+                  <HoldToConfirm
+                    label="Hold to delete"
+                    confirmedLabel="Deleted"
+                    icon={<Trash size={18} />}
+                    disabled={saving || deletingId !== null || !activeDish}
+                    onConfirm={() => {
+                      if (!activeDish) return;
+                      if (onEnqueueDelete) {
+                        onEnqueueDelete(activeDish.restaurantId, activeDish.id);
+                        if (onAdvanceNext) onAdvanceNext();
+                        else {
+                          skipAutoSaveRef.current = true;
+                          onOpenChange(false);
+                        }
+                      } else {
+                        void removeDish(activeDish);
+                      }
+                    }}
+                  />
+                </div>
+              ) : (
+                <div className="dl-action-pair">
+                  <HoldToConfirm
+                    label="Hold to delete"
+                    confirmedLabel="Deleted"
+                    icon={<Trash size={18} />}
+                    disabled={saving || deletingId !== null || !activeDish}
+                    onConfirm={() => {
+                      if (!activeDish) return;
+                      skipAutoSaveRef.current = true;
+                      if (onEnqueueDelete) {
+                        onEnqueueDelete(activeDish.restaurantId, activeDish.id);
+                        onOpenChange(false);
+                      } else {
+                        void removeDish(activeDish);
+                      }
+                    }}
+                  />
+                  <Button variant="primary" size="lg" loading={saving} onClick={() => void handleSave(false, false)}>
+                    {resolvedMoveTarget && isUnplacedDish ? `Save to ${resolvedMoveTarget.name}` : 'Save changes'}
+                  </Button>
+                </div>
+              )}
             </div>
           </Drawer.Body>
         </Drawer.Content>

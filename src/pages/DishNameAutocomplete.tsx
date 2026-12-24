@@ -24,8 +24,10 @@ const MAX_DISH_SUGGESTIONS = 5;
 const menuMemoryCache = new Map<string, RestaurantMenuResponse>();
 
 function menuCacheKey(target: DishMenuTarget): string {
-  if (target.id && !target.id.startsWith('temp-')) return `id:${target.id}`;
-  return `name:${target.name.trim().toLowerCase()}|${(target.area ?? '').trim().toLowerCase()}`;
+  const normName = target.name.trim().toLowerCase();
+  if (target.id && !target.id.startsWith('temp-')) return `id:${target.id}:${normName}`;
+  if (target.externalPlaceId) return `ext:${target.externalPlaceId}`;
+  return `name:${normName}|${(target.area ?? '').trim().toLowerCase()}`;
 }
 
 export function rankDishSuggestions(
@@ -119,14 +121,17 @@ export function DishNameAutocomplete({
   const targetArea = target?.area ?? null;
   const targetLat = target?.lat ?? null;
   const targetLng = target?.lng ?? null;
+  const targetExternalPlaceId = target?.externalPlaceId ?? null;
+  const isConfirmedPlace = Boolean(targetId || targetExternalPlaceId || (targetLat !== null && targetLng !== null));
 
   useEffect(() => {
-    if (!targetKey || !targetName.trim()) {
+    const cleanName = targetName.trim();
+    if (!targetKey || cleanName.length < 2) {
       setMenuData(null);
       return undefined;
     }
     const cached = menuMemoryCache.get(targetKey);
-    if (cached) {
+    if (cached && cached.items.length > 0) {
       setMenuData(cached);
       return undefined;
     }
@@ -136,26 +141,50 @@ export function DishNameAutocomplete({
     }
 
     let cancelled = false;
-    void fetchRestaurantMenu({
-      restaurantId: targetId && !targetId.startsWith('temp-') ? targetId : undefined,
-      name: targetName,
-      area: targetArea,
-      lat: targetLat,
-      lng: targetLng,
-    })
-      .then((res) => {
-        if (cancelled) return;
-        menuMemoryCache.set(targetKey, res);
-        setMenuData(res);
+    const runLookup = () => {
+      void fetchRestaurantMenu({
+        restaurantId: targetId && !targetId.startsWith('temp-') ? targetId : undefined,
+        name: cleanName,
+        area: targetArea,
+        lat: targetLat,
+        lng: targetLng,
+        externalPlaceId: targetExternalPlaceId,
       })
-      .catch(() => {
-        if (!cancelled) setMenuData(null);
-      });
+        .then((res) => {
+          if (cancelled) return;
+          if (res.items.length > 0) {
+            menuMemoryCache.set(targetKey, res);
+          }
+          setMenuData(res);
+        })
+        .catch(() => {
+          if (!cancelled) setMenuData(null);
+        });
+    };
 
+    if (isConfirmedPlace) {
+      runLookup();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const timer = window.setTimeout(runLookup, 350);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
-  }, [isOnline, targetArea, targetId, targetKey, targetLat, targetLng, targetName]);
+  }, [
+    isConfirmedPlace,
+    isOnline,
+    targetArea,
+    targetExternalPlaceId,
+    targetId,
+    targetKey,
+    targetLat,
+    targetLng,
+    targetName,
+  ]);
 
   const loggedDishNames = useMemo(() => {
     if (!restaurant) return [];
@@ -174,6 +203,10 @@ export function DishNameAutocomplete({
   const showSuggestions = focused && !disabled && suggestions.length > 0;
 
   function pickSuggestion(name: string) {
+    if (blurTimerRef.current !== null) {
+      window.clearTimeout(blurTimerRef.current);
+      blurTimerRef.current = null;
+    }
     onChange(name);
     setFocused(false);
     setHighlighted(-1);
@@ -200,7 +233,7 @@ export function DishNameAutocomplete({
           blurTimerRef.current = window.setTimeout(() => {
             blurTimerRef.current = null;
             setFocused(false);
-          }, 150);
+          }, 220);
         }}
         onChange={(e) => {
           onChange(e.target.value);
@@ -235,6 +268,12 @@ export function DishNameAutocomplete({
             aria-label="Menu suggestions"
             className="dl-dish-suggest-panel"
             onMouseDown={(e) => e.preventDefault()}
+            onPointerDown={() => {
+              if (blurTimerRef.current !== null) {
+                window.clearTimeout(blurTimerRef.current);
+                blurTimerRef.current = null;
+              }
+            }}
           >
             <ListGroup className="dl-suggestions dl-dish-suggestions">
               {suggestions.map((item, idx) => (

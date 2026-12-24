@@ -203,6 +203,7 @@ export interface EnrichedRestaurantPatch {
   yelpRating: number | null;
   yelpReviewCount: number | null;
   yelpUrl: string | null;
+  replaceRatings?: boolean;
 }
 
 export function enrichRestaurantRatings(
@@ -247,6 +248,7 @@ export function fetchRestaurantMenu(params: {
   area?: string | null;
   lat?: number | null;
   lng?: number | null;
+  externalPlaceId?: string | null;
 }): Promise<RestaurantMenuResponse> {
   const search = new URLSearchParams();
   if (params.restaurantId) search.set('restaurantId', params.restaurantId);
@@ -256,6 +258,7 @@ export function fetchRestaurantMenu(params: {
     search.set('lat', String(params.lat));
     search.set('lng', String(params.lng));
   }
+  if (params.externalPlaceId) search.set('externalPlaceId', params.externalPlaceId.trim());
   return requestJson(`/api/restaurants/menu?${search.toString()}`);
 }
 

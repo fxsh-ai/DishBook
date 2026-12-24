@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { BackButton } from '../components/common/BackButton';
 import { Button } from '../components/common/Button';
 import { IconButton } from '../components/common/IconButton';
@@ -24,6 +24,30 @@ import { ExternalRatingsRow } from './ExternalRatingsRow';
 import { PlacePickerSection } from './PlacePickerSection';
 import type { BackgroundUpdateDishJob, BackgroundUpdateRestaurantJob } from './useBackgroundSaves';
 
+const LAST_ASSIGNED_PLACE_KEY = 'dishbook.lastAssignedPlace';
+
+function loadLastAssignedPlace(): SelectedRestaurantTarget | null {
+  try {
+    const raw = window.sessionStorage.getItem(LAST_ASSIGNED_PLACE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || typeof (parsed as SelectedRestaurantTarget).name !== 'string') {
+      return null;
+    }
+    return parsed as SelectedRestaurantTarget;
+  } catch {
+    return null;
+  }
+}
+
+function saveLastAssignedPlace(target: SelectedRestaurantTarget) {
+  try {
+    window.sessionStorage.setItem(LAST_ASSIGNED_PLACE_KEY, JSON.stringify(target));
+  } catch {
+    // Ignore storage errors in private browsing.
+  }
+}
+
 export interface RestaurantDetailViewProps {
   restaurant: RestaurantWithDishes;
   restaurants?: RestaurantWithDishes[];
@@ -31,7 +55,7 @@ export interface RestaurantDetailViewProps {
   onBack: () => void;
   onDataChanged: () => void;
   onRestaurantDeleted: () => void;
-  onEnqueueDishUpdate?: (job: BackgroundUpdateDishJob) => void;
+  onEnqueueDishUpdate?: (job: BackgroundUpdateDishJob) => { tempTargetRestaurantId: string | null } | void;
   onEnqueueDishDelete?: (restaurantId: string, dishId: string) => void;
   onEnqueueRestaurantUpdate?: (job: BackgroundUpdateRestaurantJob) => void;
   onEnqueueRestaurantDelete?: (restaurantId: string) => void;
@@ -57,20 +81,68 @@ export function RestaurantDetailView({
   const [editPlaceOpen, setEditPlaceOpen] = useState(false);
   const [assignAllOpen, setAssignAllOpen] = useState(false);
   const [assignAllQuery, setAssignAllQuery] = useState('');
+  const [lastAssignedPlace, setLastAssignedPlace] = useState<SelectedRestaurantTarget | null>(loadLastAssignedPlace);
 
   const unplaced = isUnplacedRestaurant(restaurant);
   const winners = restaurant.dishes.filter((d) => d.rating !== null && d.rating >= 4);
   const others = restaurant.dishes.filter((d) => d.rating !== null && d.rating <= 3);
   const unrated = restaurant.dishes.filter((d) => d.rating === null);
 
+  // If the remembered place was just created under a temp ID and has since synced, upgrade it to its real restaurant record.
+  const resolvedRecentPlace = useMemo<SelectedRestaurantTarget | null>(() => {
+    if (!lastAssignedPlace) return null;
+    const byId = lastAssignedPlace.id ? restaurants.find((r) => r.id === lastAssignedPlace.id) : null;
+    if (byId) {
+      return {
+        id: byId.id,
+        name: byId.name,
+        area: byId.area,
+        address: byId.address,
+        lat: byId.lat,
+        lng: byId.lng,
+        externalPlaceId: byId.externalPlaceId,
+      };
+    }
+    const targetName = lastAssignedPlace.name.trim().toLowerCase();
+    const targetArea = lastAssignedPlace.area.trim().toLowerCase();
+    const byName = restaurants.find(
+      (r) => r.name.trim().toLowerCase() === targetName && r.area.trim().toLowerCase() === targetArea,
+    );
+    if (byName) {
+      return {
+        id: byName.id,
+        name: byName.name,
+        area: byName.area,
+        address: byName.address,
+        lat: byName.lat,
+        lng: byName.lng,
+        externalPlaceId: byName.externalPlaceId,
+      };
+    }
+    return lastAssignedPlace;
+  }, [lastAssignedPlace, restaurants]);
+
+  function handlePlaceAssigned(target: SelectedRestaurantTarget) {
+    setLastAssignedPlace(target);
+    saveLastAssignedPlace(target);
+  }
+
+  const editingIdx = editingDish ? restaurant.dishes.findIndex((d) => d.id === editingDish.id) : -1;
+  const nextUnplacedDish = useMemo<Dish | null>(() => {
+    if (!unplaced || !editingDish || restaurant.dishes.length <= 1) return null;
+    if (editingIdx === -1) return restaurant.dishes[0] ?? null;
+    return restaurant.dishes[(editingIdx + 1) % restaurant.dishes.length] ?? null;
+  }, [editingDish, editingIdx, restaurant.dishes, unplaced]);
+
   function handleAssignAll(target: SelectedRestaurantTarget) {
     if (!onEnqueueDishUpdate) return;
+    let sharedRestaurantId = target.id;
     for (const dish of restaurant.dishes) {
-      onEnqueueDishUpdate({
+      const queued = onEnqueueDishUpdate({
         dishId: dish.id,
         restaurantId: dish.restaurantId,
-        payload: target.id
-          ? { restaurantId: target.id }
+        payload: sharedRestaurantId
+          ? { restaurantId: sharedRestaurantId }
           : {
               restaurantName: target.name,
               restaurantArea: target.area,
@@ -81,7 +153,11 @@ export function RestaurantDetailView({
             },
         photoPromise: null,
       });
+      if (!sharedRestaurantId && queued?.tempTargetRestaurantId) {
+        sharedRestaurantId = queued.tempTargetRestaurantId;
+      }
     }
+    handlePlaceAssigned(sharedRestaurantId && !target.id ? { ...target, id: sharedRestaurantId } : target);
     setAssignAllOpen(false);
     setAssignAllQuery('');
     onBack();
@@ -177,6 +253,7 @@ export function RestaurantDetailView({
                       onQueryChange={setAssignAllQuery}
                       restaurants={restaurants}
                       initialCoords={userCoords}
+                      recentPlace={resolvedRecentPlace}
                       autoPick={false}
                       isOnline={isOnline}
                       searchLabel="Move all to restaurant"
@@ -244,6 +321,19 @@ export function RestaurantDetailView({
         restaurant={restaurant}
         restaurants={restaurants}
         userCoords={userCoords}
+        recentPlace={unplaced ? resolvedRecentPlace : null}
+        queueProgress={
+          unplaced && restaurant.dishes.length > 1 && editingIdx >= 0
+            ? { current: editingIdx + 1, total: restaurant.dishes.length }
+            : null
+        }
+        hasNextDish={unplaced && nextUnplacedDish !== null}
+        onAdvanceNext={
+          unplaced && nextUnplacedDish
+            ? () => setEditingDish(nextUnplacedDish)
+            : undefined
+        }
+        onPlaceAssigned={unplaced ? handlePlaceAssigned : undefined}
         isOnline={isOnline}
         open={editingDish !== null}
         onOpenChange={(next) => {

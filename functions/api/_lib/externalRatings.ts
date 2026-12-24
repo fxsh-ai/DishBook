@@ -285,6 +285,44 @@ async function fetchGoogleRating(
   apiKey: string,
   fetchImpl: typeof fetch,
 ): Promise<RatingMatch | null> {
+  // Prefer exact Place Details lookup when we already have a Google Place ID.
+  if (restaurant.external_place_id?.startsWith('google:')) {
+    const placeId = restaurant.external_place_id.slice('google:'.length).trim();
+    if (placeId && !placeId.includes(',')) {
+      try {
+        const res = await fetchImpl(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, {
+          method: 'GET',
+          headers: {
+            'X-Goog-Api-Key': apiKey,
+            'X-Goog-FieldMask': 'rating,userRatingCount,googleMapsUri,location,formattedAddress',
+          },
+          signal: AbortSignal.timeout(5000),
+        });
+        if (res.ok) {
+          const hit = (await res.json()) as {
+            rating?: number;
+            userRatingCount?: number;
+            googleMapsUri?: string;
+            location?: { latitude?: number; longitude?: number };
+            formattedAddress?: string;
+          };
+          if (typeof hit.rating === 'number') {
+            return {
+              rating: Math.round(hit.rating * 10) / 10,
+              reviewCount: typeof hit.userRatingCount === 'number' ? Math.round(hit.userRatingCount) : null,
+              url: hit.googleMapsUri?.trim() || null,
+              lat: typeof hit.location?.latitude === 'number' ? hit.location.latitude : null,
+              lng: typeof hit.location?.longitude === 'number' ? hit.location.longitude : null,
+              address: hit.formattedAddress?.trim() || null,
+            };
+          }
+        }
+      } catch {
+        // Fall through to text search
+      }
+    }
+  }
+
   const queryParts = [restaurant.name, restaurant.address || (isGenericArea(restaurant.area) ? '' : restaurant.area)].filter(
     Boolean,
   );
@@ -376,7 +414,7 @@ async function fetchGoogleRatingKeyless(
       headers: PUBLIC_FETCH_HEADERS,
       signal: AbortSignal.timeout(4500),
     });
-    if (!res.ok) return null;
+    if (res.status !== 200) return null;
     const html = (await res.text()).slice(0, 180_000);
     const parsed = parseGoogleRatingFromHtml(html);
     if (!parsed) return null;
@@ -400,11 +438,12 @@ async function fetchYelpRating(
 ): Promise<RatingMatch | null> {
   const params = new URLSearchParams({
     term: restaurant.name,
-    limit: '1',
+    limit: '3',
   });
   if (typeof restaurant.lat === 'number' && typeof restaurant.lng === 'number') {
     params.set('latitude', String(restaurant.lat));
     params.set('longitude', String(restaurant.lng));
+    params.set('radius', '1500');
   } else {
     params.set('location', restaurant.address || (isGenericArea(restaurant.area) ? 'New Jersey' : restaurant.area));
   }
@@ -420,6 +459,7 @@ async function fetchYelpRating(
     if (!res.ok) return null;
     const data = (await res.json()) as {
       businesses?: Array<{
+        name?: string;
         rating?: number;
         review_count?: number;
         url?: string;
@@ -427,8 +467,14 @@ async function fetchYelpRating(
         location?: { display_address?: string[] };
       }>;
     };
-    const hit = data.businesses?.[0];
-    if (!hit) return null;
+    const businesses = data.businesses ?? [];
+    if (businesses.length === 0) return null;
+    const targetLower = restaurant.name.trim().toLowerCase();
+    const hit =
+      businesses.find((b) => {
+        const bName = (b.name ?? '').trim().toLowerCase();
+        return bName === targetLower || bName.includes(targetLower) || targetLower.includes(bName);
+      }) ?? businesses[0]!;
     return {
       rating: typeof hit.rating === 'number' ? Math.round(hit.rating * 10) / 10 : null,
       reviewCount: typeof hit.review_count === 'number' ? Math.round(hit.review_count) : null,
@@ -455,7 +501,7 @@ async function fetchYelpRatingKeyless(
       headers: PUBLIC_FETCH_HEADERS,
       signal: AbortSignal.timeout(4500),
     });
-    if (res.ok) {
+    if (res.status === 200) {
       const html = (await res.text()).slice(0, 180_000);
       bizUrl = extractYelpBizUrl(html);
       const fromSnippet = parseYelpRatingFromHtml(html) ?? parseGoogleRatingFromHtml(html);

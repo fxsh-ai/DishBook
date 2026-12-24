@@ -74,10 +74,19 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
   const next = {
     googleRating: parsed.data.googleRating !== undefined ? parsed.data.googleRating : existing.googleRating,
     googleReviewCount:
-      parsed.data.googleReviewCount !== undefined ? parsed.data.googleReviewCount : existing.googleReviewCount,
+      parsed.data.googleReviewCount !== undefined
+        ? parsed.data.googleReviewCount
+        : parsed.data.googleRating === null
+          ? null
+          : existing.googleReviewCount,
     googleUrl: parsed.data.googleUrl !== undefined ? parsed.data.googleUrl : existing.googleUrl,
     yelpRating: parsed.data.yelpRating !== undefined ? parsed.data.yelpRating : existing.yelpRating,
-    yelpReviewCount: parsed.data.yelpReviewCount !== undefined ? parsed.data.yelpReviewCount : existing.yelpReviewCount,
+    yelpReviewCount:
+      parsed.data.yelpReviewCount !== undefined
+        ? parsed.data.yelpReviewCount
+        : parsed.data.yelpRating === null
+          ? null
+          : existing.yelpReviewCount,
     yelpUrl: parsed.data.yelpUrl !== undefined ? parsed.data.yelpUrl : existing.yelpUrl,
   };
 

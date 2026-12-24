@@ -109,7 +109,7 @@ describe('groupByRegion', () => {
 });
 
 describe('rankPlaceSuggestions', () => {
-  it('shows only typed matches within 0.1 mi, and a logged place wins over its map duplicate', () => {
+  it('shows typed matches across both logged and unvisited external places, with a logged place winning over its map duplicate', () => {
     const logged = restaurant('r1', 'Kfood', 'Paramus', HOME.lat + 5 * M11, HOME.lng);
     const result = rankPlaceSuggestions({
       query: 'k',
@@ -124,8 +124,9 @@ describe('rankPlaceSuggestions', () => {
       restaurants: [logged],
     });
 
-    expect(result.map((s) => s.target.name)).toEqual(['Kfood', 'Kebab']);
+    expect(result.map((s) => s.target.name)).toEqual(['Kfood', 'Kebab', 'Kimchi', 'Kbbq Far']);
     expect(result[0]?.logged).toBe(true);
+    expect(result[3]?.logged).toBe(false);
   });
 
   it('ranks every typed match nearest first when none is within 0.1 mi', () => {
@@ -139,7 +140,7 @@ describe('rankPlaceSuggestions', () => {
     expect(result.map((s) => s.target.name)).toEqual(['Kimchi', 'Kbbq Far']);
   });
 
-  it('suggests nearby map places nearest first and skips far places', () => {
+  it('suggests nearby map places within 300m nearest first and skips farther places across town', () => {
     const loggedFar = {
       ...restaurant('r1', 'Old Favorite', 'Paramus', HOME.lat + (1300 / 11.1) * M11, HOME.lng),
       distanceMeters: 1300,
@@ -150,7 +151,7 @@ describe('rankPlaceSuggestions', () => {
       nearby: {
         currentArea: 'Paramus',
         loggedNearby: [loggedFar],
-        externalNearby: [external('b', 'Bistro', 900), external('a', 'Diner', 300), external('c', 'Cafe', 450)],
+        externalNearby: [external('b', 'Bistro', 450), external('a', 'Diner', 180), external('c', 'Cafe', 240)],
         source: 'google',
       },
       textMatches: [],
@@ -187,7 +188,7 @@ describe('rankPlaceSuggestions', () => {
     expect(result).toEqual([]);
   });
 
-  it('falls back to wider nearby restaurants up to 2.5km when nothing is within 500m', () => {
+  it('does not recommend places across town when nothing is within 300m', () => {
     const result = rankPlaceSuggestions({
       query: '',
       user: HOME,
@@ -200,7 +201,7 @@ describe('rankPlaceSuggestions', () => {
       textMatches: [],
       restaurants: [],
     });
-    expect(result.map((s) => s.target.name)).toEqual(['Plaza Ramen', 'Highway Diner']);
+    expect(result).toEqual([]);
   });
 
   it('matches nearby map places as well as logged places when typing and excludes the unplaced bucket', () => {

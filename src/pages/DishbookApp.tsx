@@ -52,6 +52,7 @@ import {
   type RestaurantWithDishes,
 } from '../domain/types';
 import {
+  ArrowCounterClockwise,
   ArrowUp,
   Camera,
   ForkKnife,
@@ -315,7 +316,8 @@ function DishbookShell() {
   }, [deferredSortMode, reduceMotion]);
 
   const location = useUserCoords();
-  const [activeRestaurantId, openRestaurant] = useRestaurantHistory();
+  const [activeRestaurantId, openRestaurant, replaceActiveRestaurantId] = useRestaurantHistory();
+  const lastPulledAtRef = useRef(0);
 
   // Persist restaurant list to IndexedDB whenever it changes so the app works completely offline.
   useEffect(() => {
@@ -323,14 +325,17 @@ function DishbookShell() {
     void saveCachedRestaurants(restaurants);
   }, [authState, restaurants]);
 
-  const loadData = useCallback(async () => {
-    setLoadingList(true);
-    setLoadError(null);
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoadingList(true);
+      setLoadError(null);
+    }
     try {
       const [res, pendingOutbox] = await Promise.all([fetchRestaurants(), loadOutbox()]);
       const merged =
         pendingOutbox.length > 0 ? applyOutboxToRestaurants(res.restaurants, pendingOutbox) : res.restaurants;
       hasHydratedCacheRef.current = true;
+      lastPulledAtRef.current = Date.now();
       setRestaurants(merged);
       void saveCachedRestaurants(merged);
     } catch (err) {
@@ -339,6 +344,7 @@ function DishbookShell() {
         setAuthState('locked');
         return;
       }
+      if (silent) return;
       // If we already have cached local data, stay quietly usable offline instead of showing a blocking error.
       const cached = await loadCachedRestaurants();
       if (cached && cached.length > 0) {
@@ -349,7 +355,7 @@ function DishbookShell() {
         setLoadError(err instanceof ApiError ? err.message : 'Could not load your restaurant log.');
       }
     } finally {
-      setLoadingList(false);
+      if (!silent) setLoadingList(false);
     }
   }, []);
 
@@ -503,8 +509,11 @@ function DishbookShell() {
     (
       dish: Parameters<typeof mergeUpdatedDish>[1],
       movedToRestaurant?: Parameters<typeof mergeUpdatedDish>[2],
+      tempTargetRestaurantId?: string | null,
     ) => {
-      setRestaurants((prev) => mergeUpdatedDish(prev, dish, movedToRestaurant));
+      setRestaurants((prev) =>
+        mergeUpdatedDish(prev, dish, movedToRestaurant, { tempTargetRestaurantId }),
+      );
     },
     [],
   );
@@ -526,6 +535,7 @@ function DishbookShell() {
   }, []);
 
   const backgroundSaves = useBackgroundSaves({
+    authReady: authState === 'ready',
     onOptimisticApply: handleOptimisticApply,
     onOutboxLoaded: handleOutboxLoaded,
     onDishCreated: handleDishCreated,
@@ -533,9 +543,30 @@ function DishbookShell() {
     onDishDeleted: handleDishDeleted,
     onRestaurantUpdated: handleRestaurantUpdated,
     onRestaurantDeleted: handleRestaurantDeleted,
+    onTempRestaurantResolved: replaceActiveRestaurantId,
     onViewPlace: openPlace,
     onAuthExpired: handleAuthExpired,
   });
+
+  // Pull fresh family changes when returning to the app or reconnecting after local writes have settled.
+  useEffect(() => {
+    if (authState !== 'ready') return undefined;
+    const pullIfStale = () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      if (backgroundSaves.pendingCount > 0 || backgroundSaves.syncing) return;
+      if (Date.now() - lastPulledAtRef.current < 15_000) return;
+      void loadData(true);
+    };
+    const handleVisible = () => {
+      if (document.visibilityState === 'visible') pullIfStale();
+    };
+    window.addEventListener('online', pullIfStale);
+    document.addEventListener('visibilitychange', handleVisible);
+    return () => {
+      window.removeEventListener('online', pullIfStale);
+      document.removeEventListener('visibilitychange', handleVisible);
+    };
+  }, [authState, backgroundSaves.pendingCount, backgroundSaves.syncing, loadData]);
 
   const [enrichEpoch, setEnrichEpoch] = useState(0);
   const prevOnlineRef = useRef(backgroundSaves.isOnline);
@@ -691,7 +722,9 @@ function DishbookShell() {
   }
 
   const empty = filteredPlaces.length === 0;
-  const showSavingPill = backgroundSaves.pendingCount > 0 && backgroundSaves.isOnline;
+  const showRetryPill =
+    backgroundSaves.pendingCount > 0 && backgroundSaves.isOnline && !backgroundSaves.syncing && Boolean(backgroundSaves.syncError);
+  const showSavingPill = backgroundSaves.pendingCount > 0 && backgroundSaves.isOnline && !showRetryPill;
   const showOfflinePill = !backgroundSaves.isOnline;
   const unplacedPhotos = unplacedBucket
     ? unplacedBucket.dishes
@@ -913,7 +946,21 @@ function DishbookShell() {
 
       <div className="dl-save-banner-wrap" aria-live="polite">
         <AnimatePresence initial={false}>
-          {showSavingPill ? (
+          {showRetryPill ? (
+            <Presence key="retry-pill" kind="leaf">
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<ArrowCounterClockwise size={15} weight="bold" />}
+                className="dl-sync-retry-pill shape-capsule"
+                onClick={() => void backgroundSaves.syncNow()}
+              >
+                {backgroundSaves.pendingCount > 1
+                  ? `${backgroundSaves.pendingCount} unsynced · Retry`
+                  : 'Sync paused · Retry'}
+              </Button>
+            </Presence>
+          ) : showSavingPill ? (
             <Presence key="saving-pill" kind="leaf">
               <ThinkingPill
                 className="dl-save-pill"
