@@ -21,6 +21,7 @@ async function requestJson<T>(url: string, init?: RequestInit, timeoutMs = DEFAU
   try {
     res = await fetch(url, {
       credentials: 'same-origin',
+      cache: 'no-store',
       signal: controller?.signal,
       ...init,
     });

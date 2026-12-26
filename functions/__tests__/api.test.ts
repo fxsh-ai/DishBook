@@ -12,6 +12,7 @@ import {
   lookupNearbyExternalPlaces,
   searchExternalPlacesByText,
 } from '../api/_lib/geo.ts';
+import { verifySameOrigin } from '../api/_lib/http.ts';
 import {
   detectCuisine,
   extractMenuItemsFromHtml,
@@ -1237,6 +1238,68 @@ describe('Keyless ratings, location recovery, place search, and menu lookup', ()
     expect(requested[0]).toBe('https://places.googleapis.com/v1/places/ChIJ12345');
     expect(result.ratings.googleRating).toBe(4.8);
     expect(result.ratings.googleReviewCount).toBe(2100);
+  });
+
+  it('finds the restaurant the user is sitting inside via ArcGIS Food POI even when Photon returns 403', async () => {
+    const { env } = createMockEnv();
+    const fakeFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes('photon.komoot.io')) {
+        return new Response('Forbidden', { status: 403 });
+      }
+      if (url.includes('geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates')) {
+        return new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                address: 'True Food Kitchen',
+                location: { x: -74.03069, y: 40.90606 },
+                attributes: {
+                  PlaceName: 'True Food Kitchen',
+                  Place_addr: '390 Hackensack Ave, Hackensack, NJ',
+                  City: 'Hackensack',
+                  Type: 'Restaurant',
+                },
+              },
+              {
+                address: 'Far Spot',
+                location: { x: -74.01, y: 40.91 },
+                attributes: {
+                  PlaceName: 'Far Spot',
+                  City: 'Hackensack',
+                  Type: 'Restaurant',
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('', { status: 404 });
+    };
+
+    const res = await lookupNearbyExternalPlaces(40.90606, -74.03069, env, fakeFetch);
+    expect(res.currentArea).toBe('Hackensack');
+    expect(res.places.map((p) => p.name)).toEqual(['True Food Kitchen']);
+    expect(res.places[0]?.distanceMeters).toBeLessThan(10);
+
+    const typed = await searchExternalPlacesByText('True Food', 40.90606, -74.03069, env, fakeFetch);
+    expect(typed.some((p) => p.name === 'True Food Kitchen')).toBe(true);
+  });
+
+  it('accepts same-origin requests on Pages preview/custom aliases while rejecting foreign origins', () => {
+    const { env } = createMockEnv({ APP_ORIGIN: 'https://dishbook.pages.dev' });
+    const sameHostReq = new Request('https://abc123.dishbook.pages.dev/api/dishes', {
+      method: 'POST',
+      headers: { Origin: 'https://abc123.dishbook.pages.dev' },
+    });
+    expect(verifySameOrigin(sameHostReq, env)).toBeNull();
+
+    const evilReq = new Request('https://abc123.dishbook.pages.dev/api/dishes', {
+      method: 'POST',
+      headers: { Origin: 'https://evil.example.com' },
+    });
+    expect(verifySameOrigin(evilReq, env)?.status).toBe(403);
   });
 });
 

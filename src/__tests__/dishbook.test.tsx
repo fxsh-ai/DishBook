@@ -1095,10 +1095,72 @@ describe('DishbookApp end-to-end UI flows', () => {
     await waitFor(() => expect(savedRatingsBody).toEqual({ googleRating: 4.8, yelpRating: 4.5 }));
     expect(await screen.findByText('4.8')).toBeInTheDocument();
     expect(screen.getByText('4.5')).toBeInTheDocument();
+    expect(screen.getByText('Google Maps')).toBeInTheDocument();
+    expect(screen.getByText('Yelp')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Back to restaurants' }));
     expect(await screen.findByText('Google 4.8')).toBeInTheDocument();
     expect(screen.getByText('Yelp 4.5')).toBeInTheDocument();
+  });
+
+  it('pulls fresh family changes immediately when tapping Sync now', async () => {
+    let fetchCount = 0;
+    const raku = {
+      id: 'r-1',
+      name: 'Raku',
+      area: 'East Village',
+      address: null,
+      lat: null,
+      lng: null,
+      externalPlaceId: null,
+      createdAt: 1000,
+      updatedAt: 2000,
+      dishCount: 0,
+      avgRating: null,
+      topRating: null,
+      lastEatenAt: null,
+      dishes: [],
+    };
+    const newFromOtherPhone = {
+      ...raku,
+      id: 'r-2',
+      name: 'True Food Kitchen',
+      area: 'Hackensack',
+      updatedAt: 3000,
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/api/auth/session')) {
+        return new Response(JSON.stringify({ authenticated: true, configured: true }), { status: 200 });
+      }
+      if (url.endsWith('/api/restaurants')) {
+        fetchCount += 1;
+        const list = fetchCount === 1 ? [raku] : [newFromOtherPhone, raku];
+        return new Response(
+          JSON.stringify({
+            restaurants: list,
+            areas: [{ area: 'East Village', restaurantCount: list.length, dishCount: 0 }],
+            totalRestaurants: list.length,
+            totalDishes: 0,
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/api/restaurants/enrich')) {
+        return new Response(JSON.stringify({ updated: [], remaining: 0 }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ error: 'Not found' }), { status: 404 });
+    });
+
+    const user = userEvent.setup();
+    render(<DishbookApp />);
+
+    expect(await screen.findByText('Raku')).toBeInTheDocument();
+    expect(screen.queryByText('True Food Kitchen')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Sync now' }));
+    expect(await screen.findByText('True Food Kitchen')).toBeInTheDocument();
   });
 });
 

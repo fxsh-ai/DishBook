@@ -318,6 +318,9 @@ function DishbookShell() {
   const location = useUserCoords();
   const [activeRestaurantId, openRestaurant, replaceActiveRestaurantId] = useRestaurantHistory();
   const lastPulledAtRef = useRef(0);
+  const mutationEpochRef = useRef(0);
+  const pullInFlightRef = useRef(false);
+  const [manualSyncing, setManualSyncing] = useState(false);
 
   // Persist restaurant list to IndexedDB whenever it changes so the app works completely offline.
   useEffect(() => {
@@ -325,13 +328,21 @@ function DishbookShell() {
     void saveCachedRestaurants(restaurants);
   }, [authState, restaurants]);
 
-  const loadData = useCallback(async (silent = false) => {
+  const loadData = useCallback(async (silent = false, retryOnEpochMismatch = true) => {
+    const epochAtStart = mutationEpochRef.current;
+    pullInFlightRef.current = true;
     if (!silent) {
       setLoadingList(true);
       setLoadError(null);
     }
+    let shouldRetry = false;
     try {
       const [res, pendingOutbox] = await Promise.all([fetchRestaurants(), loadOutbox()]);
+      // If a local save or outbox sync landed while this pull was in flight, do not overwrite newer state.
+      if (mutationEpochRef.current !== epochAtStart) {
+        shouldRetry = retryOnEpochMismatch && pendingOutbox.length === 0;
+        return;
+      }
       const merged =
         pendingOutbox.length > 0 ? applyOutboxToRestaurants(res.restaurants, pendingOutbox) : res.restaurants;
       hasHydratedCacheRef.current = true;
@@ -355,7 +366,11 @@ function DishbookShell() {
         setLoadError(err instanceof ApiError ? err.message : 'Could not load your restaurant log.');
       }
     } finally {
+      pullInFlightRef.current = false;
       if (!silent) setLoadingList(false);
+    }
+    if (shouldRetry) {
+      await loadData(true, false);
     }
   }, []);
 
@@ -489,11 +504,13 @@ function DishbookShell() {
     [openRestaurant],
   );
   const handleOptimisticApply = useCallback((item: OutboxItem) => {
+    mutationEpochRef.current += 1;
     hasHydratedCacheRef.current = true;
     setRestaurants((prev) => applyOutboxToRestaurants(prev, [item]));
   }, []);
   const handleOutboxLoaded = useCallback((items: OutboxItem[]) => {
     if (items.length === 0) return;
+    mutationEpochRef.current += 1;
     setRestaurants((prev) => (prev.length > 0 ? applyOutboxToRestaurants(prev, items) : prev));
   }, []);
   const handleDishCreated = useCallback(
@@ -501,6 +518,7 @@ function DishbookShell() {
       created: Parameters<typeof mergeCreatedDish>[1],
       tempIds?: Parameters<typeof mergeCreatedDish>[2],
     ) => {
+      mutationEpochRef.current += 1;
       setRestaurants((prev) => mergeCreatedDish(prev, created, tempIds));
     },
     [],
@@ -511,6 +529,7 @@ function DishbookShell() {
       movedToRestaurant?: Parameters<typeof mergeUpdatedDish>[2],
       tempTargetRestaurantId?: string | null,
     ) => {
+      mutationEpochRef.current += 1;
       setRestaurants((prev) =>
         mergeUpdatedDish(prev, dish, movedToRestaurant, { tempTargetRestaurantId }),
       );
@@ -518,15 +537,19 @@ function DishbookShell() {
     [],
   );
   const handleDishDeleted = useCallback((restaurantId: string, dishId: string) => {
+    mutationEpochRef.current += 1;
     setRestaurants((prev) => mergeDeletedDish(prev, restaurantId, dishId));
   }, []);
   const handleRestaurantUpdated = useCallback((restaurant: Parameters<typeof mergeUpdatedRestaurant>[2] & { id: string }) => {
+    mutationEpochRef.current += 1;
     setRestaurants((prev) => mergeUpdatedRestaurant(prev, restaurant.id, restaurant));
   }, []);
   const handleRestaurantDeleted = useCallback((restaurantId: string) => {
+    mutationEpochRef.current += 1;
     setRestaurants((prev) => mergeDeletedRestaurant(prev, restaurantId));
   }, []);
   const handlePlaceEnriched = useCallback((patch: EnrichedRestaurantPatch) => {
+    mutationEpochRef.current += 1;
     setRestaurants((prev) => mergeEnrichedRestaurants(prev, [patch]));
   }, []);
   const handleAuthExpired = useCallback(() => {
@@ -548,23 +571,44 @@ function DishbookShell() {
     onAuthExpired: handleAuthExpired,
   });
 
-  // Pull fresh family changes when returning to the app or reconnecting after local writes have settled.
+  const handleManualSync = useCallback(async () => {
+    if (manualSyncing) return;
+    setManualSyncing(true);
+    try {
+      await backgroundSaves.syncNow();
+      await loadData(true);
+    } finally {
+      setManualSyncing(false);
+    }
+  }, [backgroundSaves, loadData, manualSyncing]);
+
+  // Pull fresh family changes on focus, pageshow, visibility, reconnect, and periodically while open.
   useEffect(() => {
     if (authState !== 'ready') return undefined;
-    const pullIfStale = () => {
+    const pullIfStale = (minGapMs = 2_000) => {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-      if (backgroundSaves.pendingCount > 0 || backgroundSaves.syncing) return;
-      if (Date.now() - lastPulledAtRef.current < 15_000) return;
+      if (pullInFlightRef.current || backgroundSaves.pendingCount > 0 || backgroundSaves.syncing) return;
+      if (Date.now() - lastPulledAtRef.current < minGapMs) return;
       void loadData(true);
     };
     const handleVisible = () => {
-      if (document.visibilityState === 'visible') pullIfStale();
+      if (document.visibilityState === 'visible') pullIfStale(2_000);
     };
-    window.addEventListener('online', pullIfStale);
+    const handleFocus = () => pullIfStale(2_000);
+    const handleOnline = () => pullIfStale(0);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('focus', handleFocus);
+    window.addEventListener('pageshow', handleFocus);
     document.addEventListener('visibilitychange', handleVisible);
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') pullIfStale(18_000);
+    }, 20_000);
     return () => {
-      window.removeEventListener('online', pullIfStale);
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('pageshow', handleFocus);
       document.removeEventListener('visibilitychange', handleVisible);
+      window.clearInterval(intervalId);
     };
   }, [authState, backgroundSaves.pendingCount, backgroundSaves.syncing, loadData]);
 
@@ -582,8 +626,11 @@ function DishbookShell() {
     if (reconnected || finishedSync) {
       enrichStartedRef.current = false;
       setEnrichEpoch((n) => n + 1);
+      if (finishedSync && lastPulledAtRef.current === 0 && !pullInFlightRef.current) {
+        void loadData(true);
+      }
     }
-  }, [backgroundSaves.isOnline, backgroundSaves.pendingCount]);
+  }, [backgroundSaves.isOnline, backgroundSaves.pendingCount, loadData]);
 
   const hasEnrichable = useMemo(
     () =>
@@ -741,6 +788,18 @@ function DishbookShell() {
               <h1 className="dl-brand-title">Dishbook</h1>
             </div>
             <div className="dl-topbar-actions">
+              <IconButton
+                icon={
+                  <ArrowCounterClockwise
+                    size={20}
+                    className={manualSyncing || backgroundSaves.syncing ? 'dl-sync-spin' : undefined}
+                  />
+                }
+                label="Sync now"
+                variant="plain"
+                disabled={manualSyncing}
+                onClick={() => void handleManualSync()}
+              />
               <Button
                 variant={viewMode === VIEW.map ? 'primary' : 'secondary'}
                 size="sm"

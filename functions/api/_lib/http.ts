@@ -41,15 +41,18 @@ export function verifySameOrigin(request: Request, env: Env): Response | null {
   if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
     return null;
   }
-  const expected = getAppOrigin(request, env);
+  const requestOrigin = new URL(request.url).origin;
+  const configuredOrigin = getAppOrigin(request, env);
+  const isAllowed = (candidate: string) => candidate === requestOrigin || candidate === configuredOrigin;
+
   const origin = request.headers.get('Origin');
-  if (origin && origin !== expected) {
+  if (origin && !isAllowed(origin)) {
     return errorResponse('Cross-origin request rejected', 403);
   }
   const referer = request.headers.get('Referer');
   if (!origin && referer) {
     try {
-      if (new URL(referer).origin !== expected) {
+      if (!isAllowed(new URL(referer).origin)) {
         return errorResponse('Cross-origin request rejected', 403);
       }
     } catch {

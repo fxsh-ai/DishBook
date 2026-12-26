@@ -49,6 +49,11 @@ export function PlacePickerSection({
   onAreaResolved,
 }: PlacePickerSectionProps) {
   const autoPickArmed = useRef(autoPick);
+  const locateSeqRef = useRef(0);
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const nearbyInFlightRef = useRef(false);
+  const hasFreshLocationRef = useRef(Boolean(photoGps));
   const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(photoGps ?? initialCoords);
   const [nearby, setNearby] = useState<NearbyResponse | null>(null);
   const [textMatches, setTextMatches] = useState<ExternalNearbyPlace[]>([]);
@@ -68,54 +73,68 @@ export function PlacePickerSection({
   }, []);
 
   const locate = useCallback(
-    (coords: { lat: number; lng: number }) => {
+    (coords: { lat: number; lng: number }, fresh = true) => {
+      const seq = ++locateSeqRef.current;
+      if (fresh) hasFreshLocationRef.current = true;
       setUserCoords(coords);
       onCoordsResolvedRef.current?.(coords);
       if (!isOnline) {
+        nearbyInFlightRef.current = false;
         setNearbyFailed(true);
         setLocating(false);
         return;
       }
+      nearbyInFlightRef.current = true;
       setLocating(true);
       setNearbyFailed(false);
       void fetchNearby(coords)
         .then((res) => {
-          if (!mountedRef.current) return;
+          if (!mountedRef.current || seq !== locateSeqRef.current) return;
           setNearby(res);
           if (res.currentArea) onAreaResolvedRef.current?.(res.currentArea);
         })
         .catch(() => {
-          if (mountedRef.current) setNearbyFailed(true);
+          if (mountedRef.current && seq === locateSeqRef.current) setNearbyFailed(true);
         })
         .finally(() => {
-          if (mountedRef.current) setLocating(false);
+          if (mountedRef.current && seq === locateSeqRef.current) {
+            nearbyInFlightRef.current = false;
+            setLocating(false);
+          }
         });
     },
     [isOnline],
   );
 
   const requestLocation = useCallback(() => {
-    if (!navigator.geolocation) return;
+    if (!navigator.geolocation) {
+      hasFreshLocationRef.current = true;
+      return;
+    }
+    const reqSeq = locateSeqRef.current;
     setLocating(true);
+    const isStillCurrent = () => mountedRef.current && activeRef.current && reqSeq === locateSeqRef.current;
     const requestFallback = () => {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
-          if (mountedRef.current) locate({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+          if (isStillCurrent()) locate({ lat: pos.coords.latitude, lng: pos.coords.longitude }, true);
         },
         () => {
-          if (mountedRef.current) setLocating(false);
+          if (isStillCurrent() && !nearbyInFlightRef.current) {
+            setLocating(false);
+          }
         },
-        { enableHighAccuracy: false, timeout: 6000, maximumAge: 180_000 },
+        { enableHighAccuracy: false, timeout: 6000, maximumAge: 60_000 },
       );
     };
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        if (mountedRef.current) locate({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        if (isStillCurrent()) locate({ lat: pos.coords.latitude, lng: pos.coords.longitude }, true);
       },
       () => {
-        if (mountedRef.current) requestFallback();
+        if (isStillCurrent()) requestFallback();
       },
-      { enableHighAccuracy: true, timeout: 5000, maximumAge: 60_000 },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 5_000 },
     );
   }, [locate]);
 
@@ -123,16 +142,22 @@ export function PlacePickerSection({
   useEffect(() => {
     if (!active) return;
     autoPickArmed.current = autoPick;
+    locateSeqRef.current += 1;
     setNearby(null);
     setTextMatches([]);
     setNearbyFailed(false);
 
     const seed = photoGps ?? initialCoords;
-    if (seed) {
-      locate(seed);
-      // Still refine with fresh GPS if no EXIF photo GPS was provided.
-      if (!photoGps) requestLocation();
+    if (photoGps) {
+      hasFreshLocationRef.current = true;
+      locate(photoGps, true);
+    } else if (seed) {
+      // Show provisional suggestions quickly while waiting for a fresh high-accuracy GPS fix.
+      hasFreshLocationRef.current = !navigator.geolocation;
+      locate(seed, false);
+      requestLocation();
     } else {
+      hasFreshLocationRef.current = false;
       setUserCoords(null);
       requestLocation();
     }
@@ -143,7 +168,7 @@ export function PlacePickerSection({
   // If offline or lookup failed earlier, retry automatically once reconnected.
   useEffect(() => {
     if (!active || !isOnline || !nearbyFailed) return;
-    if (userCoords) locate(userCoords);
+    if (userCoords) locate(userCoords, hasFreshLocationRef.current);
     else requestLocation();
   }, [active, isOnline, locate, nearbyFailed, requestLocation, userCoords]);
 
@@ -196,9 +221,9 @@ export function PlacePickerSection({
     [query, userCoords, nearby, textMatches, realRestaurants],
   );
 
-  // Standing in a place: select it without asking. Change is one tap away if the guess is wrong.
+  // Standing in a place: select it without asking once fresh GPS (or EXIF photo GPS) has resolved.
   useEffect(() => {
-    if (!autoPickArmed.current || !active || query.trim() || nearby === null) return;
+    if (!autoPickArmed.current || !active || query.trim() || nearby === null || !hasFreshLocationRef.current) return;
     const obvious = pickObviousPlace(suggestions);
     if (!obvious) return;
     autoPickArmed.current = false;

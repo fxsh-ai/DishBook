@@ -575,12 +575,61 @@ async function fetchYelpRatingKeyless(
   }
 }
 
+async function geocodeViaArcGis(
+  restaurantName: string,
+  query: string,
+  fetchImpl: typeof fetch,
+): Promise<{ lat: number; lng: number; address: string | null; area: string | null } | null> {
+  try {
+    const params = new URLSearchParams({
+      f: 'json',
+      category: 'Food',
+      SingleLine: query,
+      maxLocations: '1',
+      outFields: 'PlaceName,Place_addr,City,Neighborhood',
+    });
+    const res = await fetchImpl(
+      `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?${params.toString()}`,
+      { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(4000) },
+    );
+    if (!res.ok) return null;
+    const body = (await res.json()) as {
+      candidates?: Array<{
+        score?: number;
+        location?: { x?: number; y?: number };
+        attributes?: { PlaceName?: string; Place_addr?: string; City?: string; Neighborhood?: string };
+      }>;
+    };
+    const hit = body.candidates?.[0];
+    if (!hit || (typeof hit.score === 'number' && hit.score < 85)) return null;
+    const targetNorm = restaurantName.trim().toLowerCase();
+    const hitName = (hit.attributes?.PlaceName ?? '').trim().toLowerCase();
+    if (hitName && targetNorm && !hitName.includes(targetNorm) && !targetNorm.includes(hitName)) {
+      return null;
+    }
+    const lat = hit.location?.y;
+    const lng = hit.location?.x;
+    if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return null;
+    }
+    return {
+      lat,
+      lng,
+      address: hit.attributes?.Place_addr?.trim() || null,
+      area: hit.attributes?.City?.trim() || hit.attributes?.Neighborhood?.trim() || null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function geocodeViaNominatim(
   restaurant: RestaurantRow,
   fetchImpl: typeof fetch,
 ): Promise<{ lat: number; lng: number; address: string | null; area: string | null } | null> {
   const areaHint = isGenericArea(restaurant.area) ? '' : restaurant.area;
-  const query = [restaurant.name, restaurant.address || areaHint].filter(Boolean).join(', ');
+  const locationContext = restaurant.address || areaHint;
+  const query = [restaurant.name, locationContext].filter(Boolean).join(', ');
   if (!query) return null;
   try {
     const res = await fetchImpl(
@@ -590,27 +639,32 @@ async function geocodeViaNominatim(
         signal: AbortSignal.timeout(4500),
       },
     );
-    if (!res.ok) return null;
-    const rows = (await res.json()) as Array<{
-      lat?: string;
-      lon?: string;
-      display_name?: string;
-      address?: NominatimAddress;
-    }>;
-    const first = rows[0];
-    if (!first?.lat || !first?.lon) return null;
-    const lat = Number(first.lat);
-    const lng = Number(first.lon);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-    return {
-      lat,
-      lng,
-      address: first.display_name?.split(',').slice(0, 3).join(',').trim() || null,
-      area: extractAreaFromNominatim(first.address),
-    };
+    if (res.ok) {
+      const rows = (await res.json()) as Array<{
+        lat?: string;
+        lon?: string;
+        display_name?: string;
+        address?: NominatimAddress;
+      }>;
+      const first = rows[0];
+      if (first?.lat && first?.lon) {
+        const lat = Number(first.lat);
+        const lng = Number(first.lon);
+        if (Number.isFinite(lat) && Number.isFinite(lng)) {
+          return {
+            lat,
+            lng,
+            address: first.display_name?.split(',').slice(0, 3).join(',').trim() || null,
+            area: extractAreaFromNominatim(first.address),
+          };
+        }
+      }
+    }
   } catch {
-    return null;
+    // Fall through to ArcGIS geocoder
   }
+  if (!locationContext) return null;
+  return geocodeViaArcGis(restaurant.name, query, fetchImpl);
 }
 
 async function reverseGeocodeViaNominatim(

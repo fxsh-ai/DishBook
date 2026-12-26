@@ -82,6 +82,18 @@ function openDb(): Promise<IDBDatabase | null> {
   if (dbPromise) return dbPromise;
 
   dbPromise = new Promise((resolve) => {
+    let settled = false;
+    const finish = (db: IDBDatabase | null) => {
+      if (settled) {
+        db?.close();
+        return;
+      }
+      settled = true;
+      globalThis.clearTimeout(timer);
+      if (!db) dbPromise = null;
+      resolve(db);
+    };
+    const timer = globalThis.setTimeout(() => finish(null), 4000);
     try {
       const req = indexedDB.open(DB_NAME, DB_VERSION);
       req.onupgradeneeded = () => {
@@ -93,14 +105,11 @@ function openDb(): Promise<IDBDatabase | null> {
           db.createObjectStore(OUTBOX_STORE, { keyPath: 'id' });
         }
       };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => {
-        dbPromise = null;
-        resolve(null);
-      };
+      req.onsuccess = () => finish(req.result);
+      req.onerror = () => finish(null);
+      req.onblocked = () => finish(null);
     } catch {
-      dbPromise = null;
-      resolve(null);
+      finish(null);
     }
   });
   return dbPromise;

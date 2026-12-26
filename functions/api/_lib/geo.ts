@@ -231,11 +231,15 @@ const FOOD_OSM_TAGS = [
   'amenity:restaurant',
   'amenity:cafe',
   'amenity:fast_food',
-  'amenity:bakery',
   'amenity:bar',
   'amenity:pub',
   'amenity:ice_cream',
   'amenity:food_court',
+  'shop:bakery',
+  'shop:coffee',
+  'shop:tea',
+  'shop:pastry',
+  'shop:deli',
 ] as const;
 
 const ADMIN_OSM_VALUES = new Set([
@@ -258,6 +262,114 @@ const ADMIN_OSM_VALUES = new Set([
   'neighbourhood',
   'hamlet',
 ]);
+
+interface ArcGisCandidate {
+  address?: string;
+  location?: { x?: number; y?: number };
+  attributes?: {
+    PlaceName?: string;
+    Place_addr?: string;
+    City?: string;
+    Neighborhood?: string;
+    Type?: string;
+  };
+}
+
+function mapArcGisCandidates(
+  candidates: ArcGisCandidate[],
+  lat: number | null,
+  lng: number | null,
+  fallbackArea?: string | null,
+): ExternalNearbyPlace[] {
+  const out: ExternalNearbyPlace[] = [];
+  for (const c of candidates) {
+    const name = (c.attributes?.PlaceName || c.address || '').trim();
+    const pLat = c.location?.y;
+    const pLng = c.location?.x;
+    if (!name || typeof pLat !== 'number' || typeof pLng !== 'number' || !Number.isFinite(pLat) || !Number.isFinite(pLng)) {
+      continue;
+    }
+    const area =
+      c.attributes?.City?.trim() ||
+      c.attributes?.Neighborhood?.trim() ||
+      fallbackArea ||
+      'Nearby';
+    const address = c.attributes?.Place_addr?.trim() || null;
+    const dist = lat !== null && lng !== null ? haversineMeters(lat, lng, pLat, pLng) : 0;
+    out.push({
+      externalPlaceId: `arcgis:${pLat.toFixed(5)},${pLng.toFixed(5)}:${normalizeRestaurantName(name)}`,
+      name,
+      area,
+      address,
+      lat: pLat,
+      lng: pLng,
+      distanceMeters: dist,
+    });
+  }
+  return out;
+}
+
+async function fetchArcGisNearbyPlaces(
+  lat: number,
+  lng: number,
+  fetchImpl: typeof fetch,
+): Promise<ExternalNearbyPlace[]> {
+  const params = new URLSearchParams({
+    f: 'json',
+    category: 'Food',
+    location: `${lng.toFixed(6)},${lat.toFixed(6)}`,
+    maxLocations: '15',
+    outFields: 'PlaceName,Place_addr,City,Neighborhood,Type',
+  });
+  try {
+    const res = await fetchImpl(
+      `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?${params.toString()}`,
+      {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(4000),
+      },
+    );
+    if (!res.ok) return [];
+    const data = (await res.json()) as { candidates?: ArcGisCandidate[] };
+    return mapArcGisCandidates(data.candidates ?? [], lat, lng).filter(
+      (p) => p.distanceMeters <= NEARBY_SEARCH_RADIUS_METERS,
+    );
+  } catch {
+    return [];
+  }
+}
+
+async function searchTextWithArcGis(
+  query: string,
+  lat: number | null,
+  lng: number | null,
+  fetchImpl: typeof fetch,
+): Promise<ExternalNearbyPlace[]> {
+  const params = new URLSearchParams({
+    f: 'json',
+    category: 'Food',
+    SingleLine: query,
+    maxLocations: '8',
+    outFields: 'PlaceName,Place_addr,City,Neighborhood,Type',
+  });
+  if (lat !== null && lng !== null && Number.isFinite(lat) && Number.isFinite(lng)) {
+    params.set('location', `${lng.toFixed(5)},${lat.toFixed(5)}`);
+  }
+  try {
+    const res = await fetchImpl(
+      `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?${params.toString()}`,
+      {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(4000),
+      },
+    );
+    if (!res.ok) return [];
+    const data = (await res.json()) as { candidates?: ArcGisCandidate[] };
+    return mapArcGisCandidates(data.candidates ?? [], lat, lng);
+  } catch {
+    return [];
+  }
+}
 
 async function fetchPhotonNearbyPlaces(
   lat: number,
@@ -520,8 +632,17 @@ export async function searchExternalPlacesByText(
 
   try {
     const seen = new Set<string>();
-    const foodFeatures = await queryPhoton(clean, lat, lng, true, fetchImpl);
+    const [foodFeatures, arcHits] = await Promise.all([
+      queryPhoton(clean, lat, lng, true, fetchImpl),
+      searchTextWithArcGis(clean, lat, lng, fetchImpl),
+    ]);
     const out = mapPhotonFeatures(foodFeatures, lat, lng, seen, false);
+    for (const hit of arcHits) {
+      const dedupeKey = `${normalizeRestaurantName(hit.name)}|${hit.area.toLowerCase()}`;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+      out.push(hit);
+    }
 
     if (out.length < 3) {
       const broadFeatures = await queryPhoton(clean, lat, lng, false, fetchImpl);
@@ -551,7 +672,7 @@ async function lookupWithOsm(
     lat.toFixed(6),
   )}&lon=${encodeURIComponent(lng.toFixed(6))}&zoom=16&addressdetails=1`;
 
-  const [areaResult, photonResult] = await Promise.allSettled([
+  const [areaResult, arcGisResult, photonResult] = await Promise.allSettled([
     fetchImpl(nominatimUrl, {
       headers: { 'User-Agent': 'DishbookFamilyPWA/1.0 (personal family food log)' },
       signal: AbortSignal.timeout(4500),
@@ -560,14 +681,19 @@ async function lookupWithOsm(
       const body = (await r.json()) as { address?: NominatimAddress };
       return extractAreaFromNominatim(body.address);
     }),
+    fetchArcGisNearbyPlaces(lat, lng, fetchImpl),
     fetchPhotonNearbyPlaces(lat, lng, fetchImpl),
   ]);
 
-  const currentArea = areaResult.status === 'fulfilled' ? areaResult.value : null;
+  const arcPlaces = arcGisResult.status === 'fulfilled' ? arcGisResult.value : [];
   const photonFeatures = photonResult.status === 'fulfilled' ? photonResult.value : [];
+  const currentArea =
+    (areaResult.status === 'fulfilled' ? areaResult.value : null) ??
+    arcPlaces.find((p) => p.area && p.area !== 'Nearby')?.area ??
+    null;
 
   const seen = new Set<string>();
-  let places: ExternalNearbyPlace[] = mapPhotonFeatures(
+  const photonPlaces = mapPhotonFeatures(
     photonFeatures,
     lat,
     lng,
@@ -576,7 +702,25 @@ async function lookupWithOsm(
     currentArea,
   ).filter((p) => p.distanceMeters <= NEARBY_SEARCH_RADIUS_METERS);
 
-  // Fall back to Overpass only when Photon returns no nearby food venues.
+  // Merge Photon (OSM IDs) and ArcGIS (commercial US restaurant coverage), deduplicating by normalized name.
+  const byName = new Map<string, ExternalNearbyPlace>();
+  for (const p of [...photonPlaces, ...arcPlaces]) {
+    const key = normalizeRestaurantName(p.name);
+    if (!key) continue;
+    const existing = byName.get(key);
+    if (!existing) {
+      byName.set(key, p.area === 'Nearby' && currentArea ? { ...p, area: currentArea } : p);
+    } else if (p.distanceMeters < existing.distanceMeters) {
+      byName.set(key, {
+        ...p,
+        area: p.area === 'Nearby' && currentArea ? currentArea : p.area,
+        externalPlaceId: existing.externalPlaceId.startsWith('osm:') ? existing.externalPlaceId : p.externalPlaceId,
+      });
+    }
+  }
+  let places: ExternalNearbyPlace[] = [...byName.values()];
+
+  // Fall back to Overpass only when both ArcGIS and Photon return no nearby food venues.
   if (places.length === 0) {
     const elements = await fetchOverpassPlaces(lat, lng, fetchImpl);
     const seenNames = new Set<string>();

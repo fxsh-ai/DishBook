@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button } from '../components/common/Button';
+import { GlassCard } from '../components/common/GlassCard';
 import { IconButton } from '../components/common/IconButton';
 import { TextField } from '../components/common/TextField';
 import { Badge } from '../components/display/Badge';
@@ -12,10 +13,10 @@ import {
 import { isGenericArea, isUnplacedRestaurant, type Restaurant } from '../domain/types';
 import { ArrowCounterClockwise, ArrowSquareOut, PencilSimple, Star } from '../icons';
 
-function formatReviewCount(count?: number | null): string {
-  if (typeof count !== 'number' || count <= 0) return '';
-  if (count >= 1000) return ` (${(count / 1000).toFixed(1).replace(/\.0$/, '')}k)`;
-  return ` (${count})`;
+function formatReviewCountLabel(count?: number | null): string {
+  if (typeof count !== 'number' || count <= 0) return 'Saved score';
+  if (count >= 1000) return `${(count / 1000).toFixed(1).replace(/\.0$/, '')}k reviews`;
+  return count === 1 ? '1 review' : `${count} reviews`;
 }
 
 export function buildGoogleSearchUrl(place: Pick<Restaurant, 'name' | 'area' | 'address' | 'googleUrl'>): string {
@@ -41,6 +42,23 @@ function parseOptionalScore(raw: string): number | null | 'invalid' {
   return Math.round(num * 10) / 10;
 }
 
+function FiveStarRow({ rating, tone }: { rating: number; tone: 'google' | 'yelp' }) {
+  const filledCount = Math.round(rating);
+  const activeClass = tone === 'google' ? 'dl-ext-star--google' : 'dl-ext-star--yelp';
+  return (
+    <span className="dl-ext-stars" aria-hidden="true">
+      {[1, 2, 3, 4, 5].map((i) => (
+        <Star
+          key={i}
+          size={13}
+          weight={i <= filledCount ? 'fill' : 'regular'}
+          className={i <= filledCount ? activeClass : 'dl-ext-star--empty'}
+        />
+      ))}
+    </span>
+  );
+}
+
 const RATINGS_MODE = { compact: 'compact', detail: 'detail' } as const;
 type RatingsMode = (typeof RATINGS_MODE)[keyof typeof RATINGS_MODE];
 
@@ -52,9 +70,8 @@ export interface ExternalRatingsRowProps {
 }
 
 /**
- * Displays Google Maps and Yelp ratings visually on restaurant cards and detail views.
- * In detail mode, triggers on-demand enrichment when online and allows quick inline score entry
- * so ratings always work even when Google/Yelp API keys are not configured.
+ * Displays Google Maps and Yelp ratings visually as compact card badges in the list
+ * and full rating cards in restaurant detail, with inline score editing when API keys are absent.
  */
 export function ExternalRatingsRow({
   restaurant,
@@ -218,69 +235,119 @@ export function ExternalRatingsRow({
     (!hasGoogle || !hasYelp) &&
     (apiStatus === null || (!hasGoogle && apiStatus.google) || (!hasYelp && apiStatus.yelp));
   const canEditScores = isOnline && !restaurant.id.startsWith('temp-');
+  const keysMissing = apiStatus !== null && (!apiStatus.google || !apiStatus.yelp);
 
-  const googleText =
-    googleRating !== null
-      ? `${googleRating.toFixed(1)}${formatReviewCount(restaurant.googleReviewCount)}`
-      : loading
-        ? 'Loading…'
-        : 'Maps';
-  const yelpText =
-    yelpRating !== null
-      ? `${yelpRating.toFixed(1)}${formatReviewCount(restaurant.yelpReviewCount)}`
-      : loading
-        ? 'Loading…'
-        : 'Reviews';
+  const renderCard = ({
+    source,
+    label,
+    rating,
+    reviewCount,
+    url,
+    configured,
+  }: {
+    source: 'google' | 'yelp';
+    label: string;
+    rating: number | null;
+    reviewCount?: number | null;
+    url: string;
+    configured: boolean | null;
+  }) => {
+    const emptyNote = loading
+      ? 'Checking…'
+      : configured === false
+        ? 'API key not set'
+        : 'No rating yet';
+    return (
+      <GlassCard solid className="dl-ext-card" padding="var(--space-3)">
+        <div className="dl-ext-card-head">
+          <span className="dl-ext-card-source">
+            <Star
+              size={14}
+              weight="fill"
+              aria-hidden="true"
+              className={source === 'google' ? 'dl-ext-star--google' : 'dl-ext-star--yelp'}
+            />
+            <span>{label}</span>
+          </span>
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="dl-ext-card-open"
+            aria-label={
+              rating !== null
+                ? `${source === 'google' ? 'Google' : 'Yelp'} ${rating.toFixed(1)}, open ${restaurant.name} on ${label}`
+                : `Open ${restaurant.name} on ${label}`
+            }
+          >
+            <ArrowSquareOut size={15} aria-hidden="true" />
+          </a>
+        </div>
+        {rating !== null ? (
+          <div className="dl-ext-card-body">
+            <div className="dl-ext-card-score-row">
+              <span className="dl-ext-card-score">{rating.toFixed(1)}</span>
+              <FiveStarRow rating={rating} tone={source} />
+            </div>
+            <span className="dl-ext-card-sub">{formatReviewCountLabel(reviewCount)}</span>
+          </div>
+        ) : (
+          <div className="dl-ext-card-body">
+            <span className="dl-ext-card-empty">{emptyNote}</span>
+            {canEditScores && !loading && (
+              <Button variant="ghost" size="sm" className="dl-ext-card-add" onClick={openEditor}>
+                Add score
+              </Button>
+            )}
+          </div>
+        )}
+      </GlassCard>
+    );
+  };
 
   return (
     <div className="dl-ext-ratings-wrap">
-      <div className="dl-ext-ratings dl-ext-ratings--detail" aria-label="Google and Yelp ratings">
-        <a
-          href={buildGoogleSearchUrl(restaurant)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="dl-ext-link"
-          data-rated={hasGoogle ? 'true' : undefined}
-        >
-          <Star size={14} weight="fill" aria-hidden="true" className="dl-ext-star dl-ext-star--google" />
-          <span className="dl-ext-source">Google</span>{' '}
-          <span className="dl-ext-score" data-muted={!hasGoogle || undefined}>
-            {googleText}
-          </span>
-          <ArrowSquareOut size={13} aria-hidden="true" className="dl-ext-out" />
-        </a>
-        <a
-          href={buildYelpSearchUrl(restaurant)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="dl-ext-link"
-          data-rated={hasYelp ? 'true' : undefined}
-        >
-          <Star size={14} weight="fill" aria-hidden="true" className="dl-ext-star dl-ext-star--yelp" />
-          <span className="dl-ext-source">Yelp</span>{' '}
-          <span className="dl-ext-score" data-muted={!hasYelp || undefined}>
-            {yelpText}
-          </span>
-          <ArrowSquareOut size={13} aria-hidden="true" className="dl-ext-out" />
-        </a>
-        {canAutoRefresh && (
-          <IconButton
-            icon={<ArrowCounterClockwise size={16} />}
-            label="Refresh Google and Yelp ratings"
-            variant="plain"
-            size="sm"
-            disabled={loading}
-            onClick={() => runEnrich(true)}
-          />
-        )}
-        {canEditScores && (
-          <IconButton
-            icon={<PencilSimple size={16} />}
-            label={hasGoogle || hasYelp ? 'Edit Google and Yelp ratings' : 'Add Google and Yelp ratings'}
-            variant="plain"
-            size="sm"
-            onClick={() => (editing ? setEditing(false) : openEditor())}
-          />
+      <div className="dl-ext-header-row">
+        <div className="dl-ext-cards" aria-label="Google and Yelp ratings">
+          {renderCard({
+            source: 'google',
+            label: 'Google Maps',
+            rating: googleRating,
+            reviewCount: restaurant.googleReviewCount,
+            url: buildGoogleSearchUrl(restaurant),
+            configured: apiStatus ? apiStatus.google : null,
+          })}
+          {renderCard({
+            source: 'yelp',
+            label: 'Yelp',
+            rating: yelpRating,
+            reviewCount: restaurant.yelpReviewCount,
+            url: buildYelpSearchUrl(restaurant),
+            configured: apiStatus ? apiStatus.yelp : null,
+          })}
+        </div>
+        {(canAutoRefresh || canEditScores) && (
+          <div className="dl-ext-toolbar">
+            {canAutoRefresh && (
+              <IconButton
+                icon={<ArrowCounterClockwise size={16} />}
+                label="Refresh Google and Yelp ratings"
+                variant="plain"
+                size="sm"
+                disabled={loading}
+                onClick={() => runEnrich(true)}
+              />
+            )}
+            {canEditScores && (
+              <IconButton
+                icon={<PencilSimple size={16} />}
+                label={hasGoogle || hasYelp ? 'Edit Google and Yelp ratings' : 'Add Google and Yelp ratings'}
+                variant="plain"
+                size="sm"
+                onClick={() => (editing ? setEditing(false) : openEditor())}
+              />
+            )}
+          </div>
         )}
       </div>
 
@@ -305,6 +372,11 @@ export function ExternalRatingsRow({
                 disabled={savingScores}
               />
             </div>
+            {keysMissing && (
+              <p className="dl-ext-edit-hint">
+                Add GOOGLE_PLACES_API_KEY and YELP_API_KEY in Cloudflare Pages to fetch ratings automatically.
+              </p>
+            )}
             {scoreError && <p className="dl-ext-edit-error">{scoreError}</p>}
             <div className="dl-ext-edit-actions">
               <Button variant="ghost" size="sm" disabled={savingScores} onClick={() => setEditing(false)}>

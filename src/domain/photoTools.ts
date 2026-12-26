@@ -119,7 +119,30 @@ const SAFE_MAX_PHOTO_BYTES = 650 * 1024;
 
 function canvasToBlob(canvas: HTMLCanvasElement, mime: string, quality: number): Promise<Blob | null> {
   return new Promise((resolve) => {
-    canvas.toBlob((result) => resolve(result), mime, quality);
+    let settled = false;
+    const timer = globalThis.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      resolve(null);
+    }, 5000);
+    try {
+      canvas.toBlob(
+        (result) => {
+          if (settled) return;
+          settled = true;
+          globalThis.clearTimeout(timer);
+          resolve(result);
+        },
+        mime,
+        quality,
+      );
+    } catch {
+      if (!settled) {
+        settled = true;
+        globalThis.clearTimeout(timer);
+        resolve(null);
+      }
+    }
   });
 }
 
@@ -192,7 +215,15 @@ async function decodeDrawable(
 ): Promise<{ source: ImageBitmap | HTMLImageElement; width: number; height: number; cleanup: () => void } | null> {
   if (typeof createImageBitmap === 'function') {
     try {
-      const bitmap = await createImageBitmap(file);
+      let timerId: ReturnType<typeof setTimeout> | null = null;
+      const bitmap = await Promise.race([
+        createImageBitmap(file),
+        new Promise<never>((_, reject) => {
+          timerId = globalThis.setTimeout(() => reject(new Error('Timed out decoding bitmap')), IMAGE_DECODE_TIMEOUT_MS);
+        }),
+      ]).finally(() => {
+        if (timerId !== null) globalThis.clearTimeout(timerId);
+      });
       return {
         source: bitmap,
         width: bitmap.width,
@@ -249,13 +280,18 @@ export async function compressDishPhoto(file: File): Promise<{ blob: Blob; gps: 
         best = compact;
       }
     }
-    if (best && best.size > SAFE_MAX_PHOTO_BYTES) {
-      const smallerCanvas = drawResized(decoded.source, decoded.width, decoded.height, FALLBACK_PHOTO_DIMENSION);
-      if (smallerCanvas) {
-        const fallback = await encodePreferred(smallerCanvas, FALLBACK_QUALITY);
-        if (fallback && fallback.size > 0 && fallback.size < best.size) {
-          best = fallback;
-        }
+    const fallbackPasses: ReadonlyArray<readonly [number, number]> = [
+      [FALLBACK_PHOTO_DIMENSION, FALLBACK_QUALITY],
+      [640, 0.45],
+      [512, 0.35],
+    ];
+    for (const [dim, quality] of fallbackPasses) {
+      if (!best || best.size <= SAFE_MAX_PHOTO_BYTES) break;
+      const smallerCanvas = drawResized(decoded.source, decoded.width, decoded.height, dim);
+      if (!smallerCanvas) break;
+      const candidate = await encodePreferred(smallerCanvas, quality);
+      if (candidate && candidate.size > 0 && candidate.size < best.size) {
+        best = candidate;
       }
     }
 
