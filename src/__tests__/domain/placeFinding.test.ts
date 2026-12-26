@@ -140,7 +140,7 @@ describe('rankPlaceSuggestions', () => {
     expect(result.map((s) => s.target.name)).toEqual(['Kimchi', 'Kbbq Far']);
   });
 
-  it('suggests nearby map places within 300m nearest first and skips farther places across town', () => {
+  it('suggests nearby map places within 200m nearest first and skips farther places across town', () => {
     const loggedFar = {
       ...restaurant('r1', 'Old Favorite', 'Paramus', HOME.lat + (1300 / 11.1) * M11, HOME.lng),
       distanceMeters: 1300,
@@ -151,7 +151,11 @@ describe('rankPlaceSuggestions', () => {
       nearby: {
         currentArea: 'Paramus',
         loggedNearby: [loggedFar],
-        externalNearby: [external('b', 'Bistro', 450), external('a', 'Diner', 180), external('c', 'Cafe', 240)],
+        externalNearby: [
+          external('b', 'Bistro', 240),
+          external('a', 'Diner', 150),
+          external('c', 'Cafe', 190),
+        ],
         source: 'google',
       },
       textMatches: [],

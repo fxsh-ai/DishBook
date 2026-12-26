@@ -813,6 +813,35 @@ body {
   flex-direction: column;
 }
 
+.dl-sub-ratings-trigger-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.dl-sub-ratings-toggle {
+  margin-inline-start: calc(var(--space-2) * -1);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.dl-sub-ratings-caret {
+  transition: transform 160ms ease;
+}
+
+.dl-sub-ratings-caret[data-open='true'] {
+  transform: rotate(180deg);
+}
+
+.dl-sub-ratings-avg {
+  font-size: var(--text-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .dl-who-ate-disclosure-inner {
   padding-top: var(--space-2);
 }

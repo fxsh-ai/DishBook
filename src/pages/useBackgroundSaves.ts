@@ -346,7 +346,11 @@ export function useBackgroundSaves({
             } else if (item.type === 'deleteDish') {
               const dishId = remapId(item.dishId) ?? item.dishId;
               const restaurantId = remapId(item.restaurantId) ?? item.restaurantId;
-              await deleteDish(dishId);
+              try {
+                await deleteDish(dishId);
+              } catch (delErr) {
+                if (!(delErr instanceof ApiError && delErr.status === 404)) throw delErr;
+              }
               void removeDishGeoHint(dishId);
               afterRemove = () => callbacksRef.current.onDishDeleted(restaurantId, dishId);
             } else if (item.type === 'updateRestaurant') {
@@ -358,7 +362,11 @@ export function useBackgroundSaves({
               };
             } else if (item.type === 'deleteRestaurant') {
               const restaurantId = remapId(item.restaurantId) ?? item.restaurantId;
-              await deleteRestaurant(restaurantId);
+              try {
+                await deleteRestaurant(restaurantId);
+              } catch (delErr) {
+                if (!(delErr instanceof ApiError && delErr.status === 404)) throw delErr;
+              }
               afterRemove = () => callbacksRef.current.onRestaurantDeleted(restaurantId);
             }
 
@@ -383,7 +391,15 @@ export function useBackgroundSaves({
               blockedByError = true;
               const delay = RETRY_DELAYS_MS[Math.min(retryAttemptRef.current, RETRY_DELAYS_MS.length - 1)]!;
               retryAttemptRef.current += 1;
-              setSyncError(err instanceof ApiError ? err.message : 'Connection issue. Retrying automatically.');
+              const errMsg = err instanceof ApiError ? err.message : 'Connection issue. Retrying automatically.';
+              setSyncError(errMsg);
+              if (forceActive || drainForceRequestedRef.current) {
+                toastRef.current.add({
+                  type: 'error',
+                  title: 'Could not sync yet',
+                  description: errMsg,
+                });
+              }
               clearRetryTimer();
               retryTimerRef.current = window.setTimeout(() => {
                 retryTimerRef.current = null;

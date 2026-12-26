@@ -385,30 +385,6 @@ async function fetchGoogleRatingKeyless(
   if (!query) return null;
 
   try {
-    const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
-    const res = await fetchImpl(mapsUrl, {
-      headers: PUBLIC_FETCH_HEADERS,
-      signal: AbortSignal.timeout(4500),
-    });
-    if (res.ok) {
-      const html = (await res.text()).slice(0, 260_000);
-      const parsed = parseGoogleRatingFromHtml(html);
-      if (parsed) {
-        return {
-          rating: parsed.rating,
-          reviewCount: parsed.reviewCount,
-          url: mapsUrl,
-          lat: null,
-          lng: null,
-          address: null,
-        };
-      }
-    }
-  } catch {
-    // Fall through to public search snippet lookup
-  }
-
-  try {
     const ddgQuery = `"${restaurant.name}" ${locationText} google reviews rating`.trim();
     const res = await fetchImpl(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(ddgQuery)}`, {
       headers: PUBLIC_FETCH_HEADERS,

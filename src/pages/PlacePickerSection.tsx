@@ -249,10 +249,10 @@ export function PlacePickerSection({
   }, [recentPlace, showRecentPlace, suggestions]);
 
   const newPlaceArea = nearby?.currentArea ?? realRestaurants[0]?.area ?? 'Unknown';
-  const showNewPlaceRow =
-    typedName.length > 0 &&
-    !(showRecentPlace && recentPlace?.name.trim().toLowerCase() === normalizedTyped) &&
-    !filteredSuggestions.some((s) => s.target.name.trim().toLowerCase() === normalizedTyped);
+  const exactLoggedMatch =
+    (showRecentPlace && Boolean(recentPlace?.id) && recentPlace?.name.trim().toLowerCase() === normalizedTyped) ||
+    filteredSuggestions.some((s) => s.logged && s.target.name.trim().toLowerCase() === normalizedTyped);
+  const showNewPlaceRow = typedName.length > 0 && !exactLoggedMatch;
 
   function editQuery(next: string) {
     autoPickArmed.current = false;
@@ -262,7 +262,7 @@ export function PlacePickerSection({
   return (
     <div className="dl-picker">
       <SearchInput value={query} onChange={editQuery} label={searchLabel} />
-      {locating && filteredSuggestions.length === 0 && !showRecentPlace ? (
+      {locating && filteredSuggestions.length === 0 && !showRecentPlace && !showNewPlaceRow ? (
         <Skeleton shape="text" lines={3} />
       ) : (
         (showRecentPlace || filteredSuggestions.length > 0 || showNewPlaceRow) && (

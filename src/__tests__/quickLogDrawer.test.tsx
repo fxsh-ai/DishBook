@@ -198,7 +198,7 @@ describe('QuickLogDrawer', () => {
     });
   });
 
-  it('allows individuals to give different sub-ratings, derives the overall rating, and resets sub-ratings on Next dish', async () => {
+  it('keeps individual ratings collapsed until clicked, derives the overall average, and resets sub-ratings on Next dish', async () => {
     const onEnqueueSave = vi.fn();
     const user = userEvent.setup();
 
@@ -217,12 +217,18 @@ describe('QuickLogDrawer', () => {
     );
 
     await user.type(screen.getByLabelText('Dish name'), 'Spicy Tuna');
+    await user.click(screen.getByRole('button', { name: 'Rate 5 out of 5' }));
     await user.click(screen.getByRole('button', { name: 'Jonah' }));
     await user.click(screen.getByRole('button', { name: 'Diana' }));
+
+    // Individual ratings stay collapsed until explicitly clicked.
+    expect(screen.queryByRole('button', { name: 'Rate Jonah 5 out of 5' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Individual ratings/i }));
+
     await user.click(screen.getByRole('button', { name: 'Rate Jonah 5 out of 5' }));
     await user.click(screen.getByRole('button', { name: 'Rate Diana 3 out of 5' }));
 
-    // Overall rating reflects the rounded average of the individual ratings.
+    // Overall rating updates from 5 to 4 (the average of Jonah 5 and Diana 3).
     expect(screen.getByRole('button', { name: 'Rate 4 out of 5' })).toHaveAttribute('aria-pressed', 'true');
 
     await user.click(screen.getByRole('button', { name: 'Next dish' }));
@@ -295,7 +301,7 @@ describe('QuickLogDrawer', () => {
     });
   });
 
-  it('auto-suggests nearby places before typing and biases typed search by location', async () => {
+  it('auto-suggests nearby places within 200m, biases typed search, and keeps an explicit Add option', async () => {
     const fetchNearbySpy = vi.spyOn(api, 'fetchNearby').mockImplementation(async (params) => {
       if (params.q) {
         return {
@@ -304,13 +310,12 @@ describe('QuickLogDrawer', () => {
           externalNearby: [
             {
               externalPlaceId: 'ext:sushi-nakazawa',
-              name: 'Sushi Nakazawa',
+              name: 'Sushi',
               area: 'West Village',
               address: '23 Commerce St',
               lat: 40.7318,
               lng: -74.0045,
               distanceMeters: 220,
-              source: 'osm',
             },
           ],
           source: 'osm',
@@ -327,18 +332,25 @@ describe('QuickLogDrawer', () => {
             address: '342 E 6th St',
             lat: 40.7289,
             lng: -73.987,
-            distanceMeters: 160,
-            source: 'osm',
+            distanceMeters: 155,
           },
           {
             externalPlaceId: 'ext:cha-an',
             name: 'Cha-An',
             area: 'East Village',
             address: '230 E 9th St',
-            lat: 40.7294,
+            lat: 40.7292,
             lng: -73.987,
-            distanceMeters: 210,
-            source: 'osm',
+            distanceMeters: 190,
+          },
+          {
+            externalPlaceId: 'ext:far-spot',
+            name: 'Far Diner',
+            area: 'East Village',
+            address: '999 E 14th St',
+            lat: 40.7305,
+            lng: -73.987,
+            distanceMeters: 330,
           },
         ],
         source: 'osm',
@@ -359,19 +371,21 @@ describe('QuickLogDrawer', () => {
       </Toast.Provider>,
     );
 
-    // Nearby external places appear automatically before the user types anything.
+    // Nearby external places within 200m appear automatically; farther places are excluded.
     expect(await screen.findByText('Raku')).toBeInTheDocument();
     expect(screen.getByText('Cha-An')).toBeInTheDocument();
+    expect(screen.queryByText('Far Diner')).not.toBeInTheDocument();
 
-    // Typing triggers location-biased external search and surfaces live matches.
+    // Typing surfaces live matches AND still offers an explicit Add "<typed>" row even when an external result shares the name.
     await user.type(screen.getByLabelText('Restaurant name'), 'Sushi');
-    expect(await screen.findByText('Sushi Nakazawa')).toBeInTheDocument();
+    expect(await screen.findByText('Sushi')).toBeInTheDocument();
+    expect(screen.getByText('Add "Sushi"')).toBeInTheDocument();
     expect(fetchNearbySpy).toHaveBeenCalledWith(
       expect.objectContaining({ q: 'Sushi', lat: 40.7275, lng: -73.987 }),
     );
   });
 
-  it('auto-suggests menu items as you type a dish name and fills on selection', async () => {
+  it('auto-suggests menu items and offers an explicit Add custom dish option', async () => {
     const ramenSpot: RestaurantWithDishes = {
       ...tavern,
       id: 'r-menu-test',
@@ -403,9 +417,10 @@ describe('QuickLogDrawer', () => {
     const dishInput = screen.getByLabelText('Dish name');
     await user.type(dishInput, 'Nik');
 
-    const suggestion = await screen.findByText('Niku Udon');
-    expect(suggestion).toBeInTheDocument();
-    await user.click(suggestion);
-    expect(dishInput).toHaveValue('Niku Udon');
+    expect(await screen.findByText('Niku Udon')).toBeInTheDocument();
+    const customOption = screen.getByText('Add "Nik"');
+    expect(customOption).toBeInTheDocument();
+    await user.click(customOption);
+    expect(dishInput).toHaveValue('Nik');
   });
 });

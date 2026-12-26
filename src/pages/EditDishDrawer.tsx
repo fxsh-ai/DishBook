@@ -12,6 +12,7 @@ import { ApiError, updateDish, type UpdateDishPayload } from '../domain/api';
 import {
   averageEaterRatings,
   formatEaters,
+  lookupEaterRating,
   parseEaterRatings,
   parseEaters,
   type EaterRatings,
@@ -68,6 +69,7 @@ export function EditDishDrawer({
 }: EditDishDrawerProps) {
   const toast = useToast();
   const skipAutoSaveRef = useRef(false);
+  const ratingDerivedFromSubsRef = useRef(false);
   const { remove: removeDish, deletingId } = useDeleteDish(() => {
     skipAutoSaveRef.current = true;
     onOpenChange(false);
@@ -124,12 +126,18 @@ export function EditDishDrawer({
     skipAutoSaveRef.current = false;
     setCachedDish(dish);
     setName(dish.name);
-    setRating(
-      dish.rating === null ? null : ((Math.min(5, Math.max(1, dish.rating)) as 1 | 2 | 3 | 4 | 5) || 4),
-    );
+    const parsedEaters = parseEaters(dish.loggedBy);
+    const parsedSubRatings = parseEaterRatings(dish.loggedBy);
+    const initialRating =
+      dish.rating === null ? null : ((Math.min(5, Math.max(1, dish.rating)) as 1 | 2 | 3 | 4 | 5) || 4);
+    ratingDerivedFromSubsRef.current =
+      parsedEaters.length > 0 &&
+      parsedEaters.every((person) => lookupEaterRating(person, parsedSubRatings) !== null) &&
+      initialRating === averageEaterRatings(parsedEaters, parsedSubRatings);
+    setRating(initialRating);
     setNotes(dish.notes ?? '');
-    setEaters(parseEaters(dish.loggedBy));
-    setEaterRatings(parseEaterRatings(dish.loggedBy));
+    setEaters(parsedEaters);
+    setEaterRatings(parsedSubRatings);
     photoCompressionRef.current = null;
     setNewPhotoBlob(null);
     setNewPreviewUrl(null);
@@ -180,8 +188,12 @@ export function EditDishDrawer({
     [detectedArea, pickedPlace, pickingPlace, realRestaurants, savedGeoHint, typedPlaceName, userCoords],
   );
 
+  function handleOverallRatingChange(next: 1 | 2 | 3 | 4 | 5 | null) {
+    ratingDerivedFromSubsRef.current = false;
+    setRating(next);
+  }
+
   function handleEatersChange(nextEaters: string[]) {
-    const prevAvg = averageEaterRatings(eaters, eaterRatings);
     const nextKeys = new Set(nextEaters.map((n) => n.trim().toLowerCase()));
     const pruned: EaterRatings = {};
     for (const [k, v] of Object.entries(eaterRatings)) {
@@ -190,19 +202,33 @@ export function EditDishDrawer({
       }
     }
     const nextAvg = averageEaterRatings(nextEaters, pruned);
+    const allNextRated =
+      nextEaters.length > 0 && nextEaters.every((person) => lookupEaterRating(person, pruned) !== null);
     setEaters(nextEaters);
     setEaterRatings(pruned);
-    if (prevAvg !== null && rating === prevAvg) {
+    if (allNextRated) {
+      ratingDerivedFromSubsRef.current = true;
       setRating(nextAvg);
+    } else if (ratingDerivedFromSubsRef.current) {
+      setRating(nextAvg);
+      if (nextAvg === null) ratingDerivedFromSubsRef.current = false;
     }
   }
 
   function handleEaterRatingsChange(nextRatings: EaterRatings) {
-    const prevAvg = averageEaterRatings(eaters, eaterRatings);
     const nextAvg = averageEaterRatings(eaters, nextRatings);
+    const allPickedRated =
+      eaters.length > 0 && eaters.every((person) => lookupEaterRating(person, nextRatings) !== null);
     setEaterRatings(nextRatings);
-    if (rating === null || (prevAvg !== null && rating === prevAvg)) {
+    if (allPickedRated) {
+      ratingDerivedFromSubsRef.current = true;
       setRating(nextAvg);
+    } else if (rating === null && nextAvg !== null) {
+      ratingDerivedFromSubsRef.current = true;
+      setRating(nextAvg);
+    } else if (ratingDerivedFromSubsRef.current) {
+      setRating(nextAvg);
+      if (nextAvg === null) ratingDerivedFromSubsRef.current = false;
     }
   }
 
@@ -481,7 +507,7 @@ export function EditDishDrawer({
                 </Button>
               )}
 
-              <RatingPicker value={rating} onChange={setRating} disabled={saving} />
+              <RatingPicker value={rating} onChange={handleOverallRatingChange} disabled={saving} />
 
               <Field label="Dish name">
                 <DishNameAutocomplete
@@ -497,10 +523,12 @@ export function EditDishDrawer({
               </Field>
 
               <WhoAtePicker
+                key={`${activeDish?.id ?? 'none'}-${open ? 'open' : 'closed'}`}
                 value={eaters}
                 onChange={handleEatersChange}
                 ratings={eaterRatings}
                 onRatingsChange={handleEaterRatingsChange}
+                overallRating={rating}
                 disabled={saving}
               />
 

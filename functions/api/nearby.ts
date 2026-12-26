@@ -56,7 +56,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       ...mapRestaurantRow(r),
       distanceMeters: haversineMeters(lat!, lng!, r.lat!, r.lng!),
     }))
-    .filter((r) => r.distanceMeters <= 350)
+    .filter((r) => r.distanceMeters <= 200)
     .sort((a, b) => a.distanceMeters - b.distanceMeters)
     .slice(0, 8);
 

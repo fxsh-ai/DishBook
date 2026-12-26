@@ -104,7 +104,8 @@ export const RATING_DEFINITIONS: readonly RatingDefinition[] = [
 ] as const;
 
 export function getRatingDefinition(rating: number): RatingDefinition {
-  const found = RATING_DEFINITIONS.find((r) => r.value === rating);
+  const rounded = Math.min(5, Math.max(1, Math.round(rating)));
+  const found = RATING_DEFINITIONS.find((r) => r.value === rounded);
   return found ?? RATING_DEFINITIONS[2]!;
 }
 

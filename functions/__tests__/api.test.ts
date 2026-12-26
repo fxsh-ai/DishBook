@@ -38,12 +38,16 @@ import {
 import { onRequestPatch as restaurantRatingsPatch } from '../api/restaurants/[id]/ratings.ts';
 
 /** Minimal in-memory D1 + R2 test harness exercising real PagesFunction handlers. */
-function createMockEnv(overrides: Partial<Env> = {}) {
+function createMockEnv(
+  overrides: Partial<Env> = {},
+  options: { enforceRatingNotNull?: boolean } = {},
+) {
   const sessions = new Map<string, { token_hash: string; expires_at: number; created_at: number }>();
   const authAttempts: Array<{ ip_hash: string; attempted_at: number }> = [];
   const restaurants = new Map<string, Record<string, unknown>>();
   const dishes = new Map<string, Record<string, unknown>>();
   const dishPhotos = new Map<string, { mime_type: string; data_b64: string }>();
+  const dishUnrated = new Set<string>();
   const appMeta = new Map<string, string>();
   const externalRatings = new Map<string, Record<string, unknown>>();
   const menuCache = new Map<string, Record<string, unknown>>();
@@ -182,6 +186,9 @@ function createMockEnv(overrides: Partial<Env> = {}) {
     if (q.startsWith('INSERT INTO dishes')) {
       const [id, restaurant_id, name, rating, notes, photo_key, photo_mime, logged_by, eaten_at, created_at, updated_at] =
         args;
+      if (options.enforceRatingNotNull && (rating === null || rating === undefined)) {
+        throw new Error('D1_ERROR: NOT NULL constraint failed: dishes.rating');
+      }
       dishes.set(id as string, {
         id,
         restaurant_id,
@@ -205,6 +212,9 @@ function createMockEnv(overrides: Partial<Env> = {}) {
     }
     if (q.startsWith('UPDATE dishes SET restaurant_id = ?')) {
       const [restaurant_id, name, rating, notes, photo_key, photo_mime, logged_by, updated_at, id] = args;
+      if (options.enforceRatingNotNull && (rating === null || rating === undefined)) {
+        throw new Error('D1_ERROR: NOT NULL constraint failed: dishes.rating');
+      }
       const existing = dishes.get(id as string);
       if (existing) {
         Object.assign(existing, { restaurant_id, name, rating, notes, photo_key, photo_mime, logged_by, updated_at });
@@ -213,9 +223,35 @@ function createMockEnv(overrides: Partial<Env> = {}) {
     }
     if (q.startsWith('UPDATE dishes SET')) {
       const [name, rating, notes, photo_key, photo_mime, logged_by, updated_at, id] = args;
+      if (options.enforceRatingNotNull && (rating === null || rating === undefined)) {
+        throw new Error('D1_ERROR: NOT NULL constraint failed: dishes.rating');
+      }
       const existing = dishes.get(id as string);
       if (existing) {
         Object.assign(existing, { name, rating, notes, photo_key, photo_mime, logged_by, updated_at });
+      }
+      return { results: [] };
+    }
+    if (q.startsWith('CREATE TABLE IF NOT EXISTS dish_unrated')) {
+      return { results: [] };
+    }
+    if (q.startsWith('INSERT OR REPLACE INTO dish_unrated')) {
+      dishUnrated.add(args[0] as string);
+      return { results: [] };
+    }
+    if (q.startsWith('SELECT dish_id FROM dish_unrated WHERE dish_id = ?')) {
+      return { first: dishUnrated.has(args[0] as string) ? { dish_id: args[0] } : null };
+    }
+    if (q.startsWith('SELECT dish_id FROM dish_unrated')) {
+      return { results: [...dishUnrated].map((dish_id) => ({ dish_id })) };
+    }
+    if (q.startsWith('DELETE FROM dish_unrated WHERE dish_id = ?')) {
+      dishUnrated.delete(args[0] as string);
+      return { results: [] };
+    }
+    if (q.startsWith('DELETE FROM dish_unrated WHERE dish_id IN (SELECT id FROM dishes WHERE restaurant_id = ?)')) {
+      for (const [dishId, d] of dishes.entries()) {
+        if (d.restaurant_id === args[0]) dishUnrated.delete(dishId);
       }
       return { results: [] };
     }
@@ -921,8 +957,8 @@ describe('Keyless ratings, location recovery, place search, and menu lookup', ()
 
     const fakeFetch: typeof fetch = async (input) => {
       const url = String(input);
-      if (url.includes('google.com/maps')) {
-        return new Response('<meta content="Raku 4.7 stars (1,850 reviews)" />', { status: 200 });
+      if (url.includes('duckduckgo.com') && url.includes('google')) {
+        return new Response('<span>Raku 4.7 stars (1,850 reviews)</span>', { status: 200 });
       }
       if (url.includes('duckduckgo.com')) {
         return new Response(
@@ -968,26 +1004,34 @@ describe('Keyless ratings, location recovery, place search, and menu lookup', ()
           { status: 200 },
         );
       }
-      return new Response(
-        JSON.stringify({
-          features: [
-            {
-              geometry: { coordinates: [-74.08, 40.95] },
-              properties: { osm_type: 'R', osm_id: 99, name: 'Ramsey', city: 'Ramsey', osm_value: 'town' },
-            },
-            {
-              geometry: { coordinates: [-74.06, 40.93] },
-              properties: { osm_type: 'N', osm_id: 11, name: 'Ramen Factory', city: 'Ridgewood', osm_value: 'restaurant' },
-            },
-          ],
-        }),
-        { status: 200 },
-      );
+      if (url.includes('photon.komoot.io')) {
+        return new Response(
+          JSON.stringify({
+            features: [
+              {
+                geometry: { coordinates: [-74.08, 40.95] },
+                properties: { osm_type: 'R', osm_id: 99, name: 'Ramsey', city: 'Ramsey', osm_value: 'town' },
+              },
+              {
+                geometry: { coordinates: [-74.06, 40.93] },
+                properties: { osm_type: 'N', osm_id: 11, name: 'Ramen Factory', city: 'Ridgewood', osm_value: 'restaurant' },
+              },
+              {
+                geometry: { coordinates: [-8.47, 51.89] },
+                properties: { osm_type: 'N', osm_id: 12, name: 'Ramen Cork', city: 'Cork', osm_value: 'restaurant' },
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('', { status: 404 });
     };
 
     const hits = await searchExternalPlacesByText('ramen', 40.94, -74.07, undefined, fakeFetch);
     expect(requestedUrls[0]).toContain('osm_tag=amenity%3Arestaurant');
-    expect(requestedUrls[0]).toContain('location_bias_scale=0.2');
+    expect(requestedUrls[0]).toContain('location_bias_scale=0.5');
+    expect(requestedUrls[0]).toContain('bbox=');
     expect(hits.map((h) => h.name)).toEqual(['Ramen Azuma', 'Ramen Factory']);
   });
 
@@ -1300,6 +1344,181 @@ describe('Keyless ratings, location recovery, place search, and menu lookup', ()
       headers: { Origin: 'https://evil.example.com' },
     });
     expect(verifySameOrigin(evilReq, env)?.status).toBe(403);
+  });
+
+  it('saves, reads, edits, rates, and deletes unrated dishes even when D1 enforces NOT NULL on dishes.rating', async () => {
+    const { env } = createMockEnv({}, { enforceRatingNotNull: true });
+    const cookie = await authenticate(env);
+
+    const createForm = new FormData();
+    createForm.set('restaurantId', '__unplaced__');
+    createForm.set('name', 'Unrated Photo');
+    const createRes = await dishesPost(
+      makeCtx(
+        new Request('https://dishbook.pages.dev/api/dishes', {
+          method: 'POST',
+          headers: { Origin: 'https://dishbook.pages.dev', Cookie: cookie },
+          body: createForm,
+        }),
+        env,
+      ),
+    );
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as { dish: { id: string; rating: number | null } };
+    expect(created.dish.rating).toBeNull();
+
+    // Reading back via GET /api/restaurants preserves rating: null.
+    const listRes = await restaurantsGet(
+      makeCtx(new Request('https://dishbook.pages.dev/api/restaurants', { headers: { Cookie: cookie } }), env),
+    );
+    const listed = (await listRes.json()) as {
+      restaurants: Array<{ id: string; dishes: Array<{ id: string; rating: number | null }> }>;
+    };
+    const unplaced = listed.restaurants.find((r) => r.id === '__unplaced__');
+    expect(unplaced?.dishes[0]?.rating).toBeNull();
+
+    // Editing the dish name without setting a rating keeps rating: null.
+    const renameRes = await dishPatch(
+      makeCtx(
+        new Request(`https://dishbook.pages.dev/api/dishes/${created.dish.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Origin: 'https://dishbook.pages.dev', Cookie: cookie },
+          body: JSON.stringify({ name: 'Renamed Unrated' }),
+        }),
+        env,
+        { id: created.dish.id },
+      ),
+    );
+    expect(renameRes.status).toBe(200);
+    expect(((await renameRes.json()) as { dish: { rating: number | null } }).dish.rating).toBeNull();
+
+    // Setting a real rating clears the unrated flag cleanly.
+    const rateRes = await dishPatch(
+      makeCtx(
+        new Request(`https://dishbook.pages.dev/api/dishes/${created.dish.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Origin: 'https://dishbook.pages.dev', Cookie: cookie },
+          body: JSON.stringify({ rating: 5 }),
+        }),
+        env,
+        { id: created.dish.id },
+      ),
+    );
+    expect(rateRes.status).toBe(200);
+    expect(((await rateRes.json()) as { dish: { rating: number | null } }).dish.rating).toBe(5);
+
+    const listAfterRate = (await (
+      await restaurantsGet(
+        makeCtx(new Request('https://dishbook.pages.dev/api/restaurants', { headers: { Cookie: cookie } }), env),
+      )
+    ).json()) as { restaurants: Array<{ id: string; dishes: Array<{ id: string; rating: number | null }> }> };
+    expect(listAfterRate.restaurants.find((r) => r.id === '__unplaced__')?.dishes[0]?.rating).toBe(5);
+
+    // Clearing the rating back to null also uses dish_unrated fallback cleanly.
+    const unrateRes = await dishPatch(
+      makeCtx(
+        new Request(`https://dishbook.pages.dev/api/dishes/${created.dish.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Origin: 'https://dishbook.pages.dev', Cookie: cookie },
+          body: JSON.stringify({ rating: null }),
+        }),
+        env,
+        { id: created.dish.id },
+      ),
+    );
+    expect(unrateRes.status).toBe(200);
+    expect(((await unrateRes.json()) as { dish: { rating: number | null } }).dish.rating).toBeNull();
+
+    // Deleting the unrated dish cleans up both dishes and dish_unrated cleanly.
+    const delRes = await dishDelete(
+      makeCtx(
+        new Request(`https://dishbook.pages.dev/api/dishes/${created.dish.id}`, {
+          method: 'DELETE',
+          headers: { Origin: 'https://dishbook.pages.dev', Cookie: cookie },
+        }),
+        env,
+        { id: created.dish.id },
+      ),
+    );
+    expect(delRes.status).toBe(200);
+  });
+
+  it('resolves local ArcGIS suggest matches and detects cuisine from ArcGIS Type and homepage metadata', async () => {
+    const { env } = createMockEnv();
+    const fakeFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes('GeocodeServer/suggest')) {
+        return new Response(
+          JSON.stringify({
+            suggestions: [
+              { text: 'Ramen Azuma, 39 S Van Brunt St, Englewood, NJ', magicKey: 'mk-1', isCollection: false },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('GeocodeServer/findAddressCandidates') && url.includes('magicKey=mk-1')) {
+        return new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                address: 'Ramen Azuma',
+                location: { x: -73.9726, y: 40.8929 },
+                attributes: {
+                  PlaceName: 'Ramen Azuma',
+                  Place_addr: '39 S Van Brunt St, Englewood, NJ',
+                  City: 'Englewood',
+                  Type: 'Restaurant',
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('GeocodeServer/findAddressCandidates') && url.includes('Maru')) {
+        return new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                attributes: { PlaceName: 'Maru', Type: 'Coffee Shop' },
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('', { status: 404 });
+    };
+
+    const hits = await searchExternalPlacesByText('Ramen', 40.8929, -73.9726, env, fakeFetch);
+    expect(hits.some((h) => h.name === 'Ramen Azuma' && h.area === 'Englewood')).toBe(true);
+
+    const maruMenu = await lookupRestaurantMenu(
+      env,
+      { name: 'Maru', area: 'Fort Lee', lat: 40.85, lng: -73.97 },
+      fakeFetch,
+    );
+    expect(maruMenu.source).toBe('cuisine');
+    expect(maruMenu.cuisine).toBe('cafe');
+    expect(maruMenu.items).toContain('Iced Latte');
+
+    const pastramiMenu = await lookupRestaurantMenu(
+      env,
+      { name: 'Pastrami Grill Bistro', area: 'Paramus' },
+      async () => new Response('', { status: 404 }),
+    );
+    expect(pastramiMenu.cuisine).toBe('deli');
+    expect(pastramiMenu.items).toContain('Pastrami on Rye');
+
+    // Word boundaries ensure "steakhouse" never matches "tea" (cafe).
+    const steakMenu = await lookupRestaurantMenu(
+      env,
+      { name: 'Prime Steakhouse', area: 'Paramus' },
+      async () => new Response('', { status: 404 }),
+    );
+    expect(steakMenu.cuisine).toBe('steakhouse');
+    expect(steakMenu.items).toContain('Ribeye');
   });
 });
 

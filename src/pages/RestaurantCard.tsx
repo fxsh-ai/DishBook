@@ -2,6 +2,7 @@ import { memo, useRef } from 'react';
 import { GlassCard } from '../components/common/GlassCard';
 import { PressableCard } from '../components/common/PressableCard';
 import { Badge } from '../components/display/Badge';
+import { formatDisplayRating, getDishDisplayRating } from '../domain/family';
 import { formatDriveEstimate, formatShortDate, getRatingDefinition, type RestaurantWithDishes } from '../domain/types';
 import { ExternalRatingsRow } from './ExternalRatingsRow';
 
@@ -22,8 +23,16 @@ export const RestaurantCard = memo(function RestaurantCard({
   eager = false,
   onOpen,
 }: RestaurantCardProps) {
-  const topDef = place.topRating ? getRatingDefinition(place.topRating) : null;
-  const photoDishes = place.dishes.flatMap((d) => (d.photoUrl ? [{ ...d, photoUrl: d.photoUrl }] : []));
+  const dishScores = place.dishes.map((d) => ({ dish: d, score: getDishDisplayRating(d) }));
+  const computedTop = dishScores.reduce<number | null>(
+    (best, item) => (item.score !== null && (best === null || item.score > best) ? item.score : best),
+    null,
+  );
+  const topRating = computedTop ?? place.topRating;
+  const topDef = topRating !== null ? getRatingDefinition(topRating) : null;
+  const photoDishes = dishScores.flatMap(({ dish, score }) =>
+    dish.photoUrl ? [{ ...dish, photoUrl: dish.photoUrl, displayRating: score }] : [],
+  );
   const when =
     distanceMeters !== null ? formatDriveEstimate(distanceMeters) : place.lastEatenAt ? formatShortDate(place.lastEatenAt) : null;
   const stripStart = useRef<{ x: number; y: number } | null>(null);
@@ -54,9 +63,9 @@ export const RestaurantCard = memo(function RestaurantCard({
           </div>
           <ExternalRatingsRow restaurant={place} mode="compact" />
         </div>
-        {topDef && (
+        {topDef && topRating !== null && (
           <Badge tone={topDef.tone} variant="soft">
-            {place.topRating}/5
+            {formatDisplayRating(topRating)}/5
           </Badge>
         )}
       </div>
@@ -102,10 +111,10 @@ export const RestaurantCard = memo(function RestaurantCard({
                 decoding="async"
                 draggable={false}
               />
-              {dish.rating !== null && (
+              {dish.displayRating !== null && (
                 <span className="dl-thumb-rating">
-                  <Badge tone={getRatingDefinition(dish.rating).tone} variant="soft">
-                    {dish.rating}
+                  <Badge tone={getRatingDefinition(dish.displayRating).tone} variant="soft">
+                    {formatDisplayRating(dish.displayRating)}
                   </Badge>
                 </span>
               )}
@@ -114,18 +123,18 @@ export const RestaurantCard = memo(function RestaurantCard({
         </div>
       )}
 
-      {place.dishes.some((d) => d.rating !== null || d.name.trim().length > 0) && (
+      {dishScores.some(({ dish, score }) => score !== null || dish.name.trim().length > 0) && (
         <div className="dl-dish-pills">
-          {place.dishes
-            .filter((d) => d.rating !== null || d.name.trim().length > 0)
+          {dishScores
+            .filter(({ dish, score }) => score !== null || dish.name.trim().length > 0)
             .slice(0, DISH_PILLS_MAX)
-            .map((dish) => (
+            .map(({ dish, score }) => (
               <Badge
                 key={dish.id}
-                tone={dish.rating !== null ? getRatingDefinition(dish.rating).tone : 'neutral'}
+                tone={score !== null ? getRatingDefinition(score).tone : 'neutral'}
                 variant="soft"
               >
-                {dish.rating !== null ? `${dish.rating} · ` : ''}
+                {score !== null ? `${formatDisplayRating(score)} · ` : ''}
                 {dish.name || 'Unnamed dish'}
               </Badge>
             ))}

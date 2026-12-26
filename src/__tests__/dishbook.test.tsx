@@ -449,8 +449,10 @@ describe('DishbookApp end-to-end UI flows', () => {
     expect(screen.getByText('Diana 3')).toBeInTheDocument();
     expect(screen.getByText('Elijah')).toBeInTheDocument();
 
-    // Opening the dish populates individual sub-ratings in EditDishDrawer
+    // Opening the dish keeps individual ratings collapsed until clicked, then shows saved sub-ratings.
     await user.click(screen.getByText('Niku Udon'));
+    expect(screen.queryByRole('button', { name: 'Rate Jonah 5 out of 5' })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: /Individual ratings \(2\)/i }));
     expect(await screen.findByRole('button', { name: 'Rate Jonah 5 out of 5' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Rate Diana 3 out of 5' })).toHaveAttribute('aria-pressed', 'true');
   });
@@ -1161,6 +1163,129 @@ describe('DishbookApp end-to-end UI flows', () => {
 
     await user.click(screen.getByRole('button', { name: 'Sync now' }));
     expect(await screen.findByText('True Food Kitchen')).toBeInTheDocument();
+  });
+
+  it('shows All badge for all four family members, single override alongside All, and exact average of sub-ratings at top', async () => {
+    const spot = {
+      id: 'r-all-1',
+      name: 'Pinwheel Garden',
+      area: 'Jersey City',
+      address: null,
+      lat: 40.72,
+      lng: -74.04,
+      externalPlaceId: null,
+      googleRating: 4.8,
+      googleReviewCount: 500,
+      googleUrl: null,
+      yelpRating: null,
+      yelpReviewCount: null,
+      yelpUrl: null,
+      createdAt: 1000,
+      updatedAt: 2000,
+      dishCount: 3,
+      avgRating: 5,
+      topRating: 5,
+      lastEatenAt: 2000,
+      dishes: [
+        {
+          id: 'd-all-plain',
+          restaurantId: 'r-all-1',
+          name: 'Miso Soup',
+          rating: 5,
+          notes: null,
+          photoUrl: null,
+          loggedBy: 'Jonah, Elijah, Danny, Diana',
+          eatenAt: 2000,
+          createdAt: 2000,
+          updatedAt: 2000,
+        },
+        {
+          id: 'd-all-override',
+          restaurantId: 'r-all-1',
+          name: 'Scallion Pancake',
+          rating: 5,
+          notes: null,
+          photoUrl: null,
+          loggedBy: 'Jonah:3, Elijah, Danny, Diana',
+          eatenAt: 1900,
+          createdAt: 1900,
+          updatedAt: 1900,
+        },
+        {
+          id: 'd-pair-subs',
+          restaurantId: 'r-all-1',
+          name: 'Mushroom Udon',
+          rating: 5,
+          notes: null,
+          photoUrl: null,
+          loggedBy: 'Danny:3, Diana:5',
+          eatenAt: 1800,
+          createdAt: 1800,
+          updatedAt: 1800,
+        },
+      ],
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/api/auth/session')) {
+        return new Response(JSON.stringify({ authenticated: true, configured: true }), { status: 200 });
+      }
+      if (url.endsWith('/api/restaurants')) {
+        return new Response(
+          JSON.stringify({
+            restaurants: [spot],
+            areas: [{ area: 'Jersey City', restaurantCount: 1, dishCount: 3 }],
+            totalRestaurants: 1,
+            totalDishes: 3,
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/api/restaurants/enrich')) {
+        return new Response(
+          JSON.stringify({ updated: [], remaining: 0, googleConfigured: false, yelpConfigured: false }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/api/restaurants/r-all-1/ratings')) {
+        return new Response(
+          JSON.stringify({
+            id: 'r-all-1',
+            area: 'Jersey City',
+            lat: 40.72,
+            lng: -74.04,
+            address: null,
+            googleRating: 4.8,
+            googleReviewCount: 500,
+            googleUrl: null,
+            yelpRating: null,
+            yelpReviewCount: null,
+            yelpUrl: null,
+            googleConfigured: false,
+            yelpConfigured: false,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ error: 'Not found' }), { status: 404 });
+    });
+
+    const user = userEvent.setup();
+    render(<DishbookApp />);
+    await user.click(await screen.findByRole('button', { name: 'Pinwheel Garden' }));
+
+    expect(await screen.findByText('Miso Soup')).toBeInTheDocument();
+    // Both all-4 dishes collapse core members to "All", never listing 4 separate unrated badges.
+    expect(screen.getAllByText('All')).toHaveLength(2);
+    expect(screen.getByText('Jonah 3')).toBeInTheDocument();
+    expect(screen.getByText('Danny 3')).toBeInTheDocument();
+    expect(screen.getByText('Diana 5')).toBeInTheDocument();
+    // Top ratings reflect the exact averages: 5/5, 4.5/5, and 4/5.
+    expect(screen.getByText('4.5/5')).toBeInTheDocument();
+    expect(screen.getByText('4/5')).toBeInTheDocument();
+    // Overall average across (5 + 4.5 + 4) / 3 = 4.5.
+    expect(screen.getByText('Avg 4.5')).toBeInTheDocument();
   });
 });
 

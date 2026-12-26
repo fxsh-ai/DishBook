@@ -192,3 +192,105 @@ export function averageEaterRatings(
   if (count === 0) return null;
   return Math.min(5, Math.max(1, Math.round(sum / count))) as EaterRatingValue;
 }
+
+/**
+ * Exact average across eaters (1 decimal max). When all eaters have individual ratings
+ * (or no dish fallback rating exists), averages those sub-ratings directly; when only
+ * some eaters have individual overrides, unrated eaters contribute the dish fallback rating.
+ */
+export function exactAverageEaterRatings(
+  names: readonly string[],
+  ratings?: Readonly<Record<string, number | null | undefined>>,
+  fallbackRating?: number | null,
+): number | null {
+  const cleanNames = names.map(sanitizeEaterName).filter(Boolean);
+  if (cleanNames.length === 0) return fallbackRating ?? null;
+
+  let ratedSum = 0;
+  let ratedCount = 0;
+  for (const name of cleanNames) {
+    const score = lookupEaterRating(name, ratings);
+    if (score !== null) {
+      ratedSum += score;
+      ratedCount += 1;
+    }
+  }
+
+  if (ratedCount === 0) return fallbackRating ?? null;
+  if (ratedCount === cleanNames.length || fallbackRating === null || fallbackRating === undefined) {
+    return Math.round((ratedSum / ratedCount) * 10) / 10;
+  }
+
+  const unratedCount = cleanNames.length - ratedCount;
+  const total = ratedSum + unratedCount * fallbackRating;
+  return Math.round((total / cleanNames.length) * 10) / 10;
+}
+
+export function getDishDisplayRating(dish: { rating: number | null; loggedBy?: string | null }): number | null {
+  const entries = parseEaterEntries(dish.loggedBy);
+  if (entries.length === 0) return dish.rating;
+  const ratings: EaterRatings = {};
+  const names: string[] = [];
+  for (const entry of entries) {
+    names.push(entry.name);
+    if (entry.rating !== null) {
+      ratings[entry.name] = entry.rating;
+    }
+  }
+  return exactAverageEaterRatings(names, ratings, dish.rating);
+}
+
+export function formatDisplayRating(rating: number): string {
+  const rounded = Math.round(rating * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+export interface EaterDisplayBadge {
+  key: string;
+  label: string;
+  rating: EaterRatingValue | null;
+}
+
+/**
+ * Formats eater badges for the dish view: collapses all 4 core family members into "All"
+ * unless all 4 have individual ratings, while surfacing any individual rating overrides alongside it.
+ */
+export function buildEaterDisplayBadges(loggedBy: string | null | undefined): EaterDisplayBadge[] {
+  const entries = parseEaterEntries(loggedBy);
+  if (entries.length === 0) return [];
+
+  const coreLower = new Set(DEFAULT_FAMILY.map((n) => n.toLowerCase()));
+  const presentCore = new Set<string>();
+  const coreEntries: EaterEntry[] = [];
+  const guestEntries: EaterEntry[] = [];
+
+  for (const entry of entries) {
+    const key = entry.name.trim().toLowerCase();
+    if (coreLower.has(key) && !presentCore.has(key)) {
+      presentCore.add(key);
+      coreEntries.push(entry);
+    } else {
+      guestEntries.push(entry);
+    }
+  }
+
+  const toBadge = (entry: EaterEntry, idx: number): EaterDisplayBadge => ({
+    key: `${entry.name.toLowerCase()}-${idx}`,
+    label: entry.rating !== null ? `${entry.name} ${entry.rating}` : entry.name,
+    rating: entry.rating,
+  });
+
+  if (presentCore.size === DEFAULT_FAMILY.length) {
+    const ratedCore = coreEntries.filter((e) => e.rating !== null);
+    if (ratedCore.length === coreEntries.length) {
+      return [...coreEntries, ...guestEntries].map(toBadge);
+    }
+    return [
+      { key: 'all', label: 'All', rating: null },
+      ...ratedCore.map(toBadge),
+      ...guestEntries.map((g, i) => toBadge(g, i + ratedCore.length)),
+    ];
+  }
+
+  return entries.map(toBadge);
+}

@@ -12,7 +12,7 @@ import { Drawer } from '../components/overlays/Drawer';
 import { useToast } from '../components/overlays/Toast';
 import { ApiError, createDish } from '../domain/api';
 import { compressDishPhoto } from '../domain/photoTools';
-import { averageEaterRatings, formatEaters, type EaterRatings } from '../domain/family';
+import { averageEaterRatings, formatEaters, lookupEaterRating, type EaterRatings } from '../domain/family';
 import type { SelectedRestaurantTarget } from '../domain/placeSuggestions';
 import {
   isUnplacedRestaurant,
@@ -79,6 +79,7 @@ export function QuickLogDrawer({
   const photoCompressionRef = useRef<Promise<Blob | null> | null>(null);
   // Prevents double-saving when Save & close explicitly closes the drawer.
   const skipAutoSaveRef = useRef(false);
+  const ratingDerivedFromSubsRef = useRef(false);
   const closeRequestRef = useRef<() => void>(() => onOpenChange(false));
   useSheetSwipeDismiss(formRef, open, () => closeRequestRef.current());
 
@@ -153,6 +154,7 @@ export function QuickLogDrawer({
 
   function resetDishFields() {
     photoCompressionRef.current = null;
+    ratingDerivedFromSubsRef.current = false;
     setPhotoBlob(null);
     setPreviewUrl(null);
     setPhotoGps(null);
@@ -166,8 +168,12 @@ export function QuickLogDrawer({
     if (libraryInputRef.current) libraryInputRef.current.value = '';
   }
 
+  function handleOverallRatingChange(next: Rating | null) {
+    ratingDerivedFromSubsRef.current = false;
+    setRating(next);
+  }
+
   function handleEatersChange(nextEaters: string[]) {
-    const prevAvg = averageEaterRatings(eaters, eaterRatings);
     const nextKeys = new Set(nextEaters.map((n) => n.trim().toLowerCase()));
     const pruned: EaterRatings = {};
     for (const [k, v] of Object.entries(eaterRatings)) {
@@ -176,19 +182,33 @@ export function QuickLogDrawer({
       }
     }
     const nextAvg = averageEaterRatings(nextEaters, pruned);
+    const allNextRated =
+      nextEaters.length > 0 && nextEaters.every((person) => lookupEaterRating(person, pruned) !== null);
     setEaters(nextEaters);
     setEaterRatings(pruned);
-    if (prevAvg !== null && rating === prevAvg) {
+    if (allNextRated) {
+      ratingDerivedFromSubsRef.current = true;
       setRating(nextAvg);
+    } else if (ratingDerivedFromSubsRef.current) {
+      setRating(nextAvg);
+      if (nextAvg === null) ratingDerivedFromSubsRef.current = false;
     }
   }
 
   function handleEaterRatingsChange(nextRatings: EaterRatings) {
-    const prevAvg = averageEaterRatings(eaters, eaterRatings);
     const nextAvg = averageEaterRatings(eaters, nextRatings);
+    const allPickedRated =
+      eaters.length > 0 && eaters.every((person) => lookupEaterRating(person, nextRatings) !== null);
     setEaterRatings(nextRatings);
-    if (rating === null || (prevAvg !== null && rating === prevAvg)) {
+    if (allPickedRated) {
+      ratingDerivedFromSubsRef.current = true;
       setRating(nextAvg);
+    } else if (rating === null && nextAvg !== null) {
+      ratingDerivedFromSubsRef.current = true;
+      setRating(nextAvg);
+    } else if (ratingDerivedFromSubsRef.current) {
+      setRating(nextAvg);
+      if (nextAvg === null) ratingDerivedFromSubsRef.current = false;
     }
   }
 
@@ -473,7 +493,7 @@ export function QuickLogDrawer({
                   </div>
                 )}
 
-                <RatingPicker value={rating} onChange={setRating} />
+                <RatingPicker value={rating} onChange={handleOverallRatingChange} />
 
                 <DishNameAutocomplete
                   value={dishName}
@@ -484,10 +504,12 @@ export function QuickLogDrawer({
                 />
 
                 <WhoAtePicker
+                  key={open ? 'open' : 'closed'}
                   value={eaters}
                   onChange={handleEatersChange}
                   ratings={eaterRatings}
                   onRatingsChange={handleEaterRatingsChange}
+                  overallRating={rating}
                 />
 
                 <TextField

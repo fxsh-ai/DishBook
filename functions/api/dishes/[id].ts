@@ -8,6 +8,15 @@ import {
   prepareSaveDishPhotoStatement,
   runWithPhotoTableFallback,
 } from '../_lib/photoStore.ts';
+import {
+  clearDishUnrated,
+  ensureDishUnratedTable,
+  isDishUnrated,
+  isRatingNotNullConstraintError,
+  prepareClearDishUnratedStatement,
+  prepareMarkDishUnratedStatement,
+  UNRATED_SENTINEL_RATING,
+} from '../_lib/unratedStore.ts';
 import { readExternalRating } from '../_lib/externalRatings.ts';
 import {
   findOrCreateRestaurant,
@@ -180,36 +189,72 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     photoStmt = prepareDeleteDishPhotoStatement(env, id);
   }
 
+  const existingUnrated = await isDishUnrated(env, id);
+  const effectiveExistingRating = existingUnrated ? null : existing.rating;
+
   const nextName = parsed.data.name !== undefined ? parsed.data.name : existing.name;
-  const nextRating = parsed.data.rating !== undefined ? parsed.data.rating : existing.rating;
+  const nextRating = parsed.data.rating !== undefined ? parsed.data.rating : effectiveExistingRating;
   const nextNotes = parsed.data.notes !== undefined ? parsed.data.notes || null : existing.notes;
   const nextLoggedBy = parsed.data.loggedBy !== undefined ? parsed.data.loggedBy || null : existing.logged_by;
 
-  const updateDishStmt =
+  const buildUpdateDishStmt = (ratingValue: number | null) =>
     nextRestaurantId !== existing.restaurant_id
       ? env.DB.prepare(
           `UPDATE dishes
            SET restaurant_id = ?, name = ?, rating = ?, notes = ?, photo_key = ?, photo_mime = ?, logged_by = ?, updated_at = ?
            WHERE id = ?`,
-        ).bind(nextRestaurantId, nextName, nextRating, nextNotes, photoKey, photoMime, nextLoggedBy, now, id)
+        ).bind(nextRestaurantId, nextName, ratingValue, nextNotes, photoKey, photoMime, nextLoggedBy, now, id)
       : env.DB.prepare(
           `UPDATE dishes
            SET name = ?, rating = ?, notes = ?, photo_key = ?, photo_mime = ?, logged_by = ?, updated_at = ?
            WHERE id = ?`,
-        ).bind(nextName, nextRating, nextNotes, photoKey, photoMime, nextLoggedBy, now, id);
+        ).bind(nextName, ratingValue, nextNotes, photoKey, photoMime, nextLoggedBy, now, id);
 
   const updateRestaurantStmt = env.DB.prepare('UPDATE restaurants SET updated_at = ? WHERE id = ?').bind(
     now,
     nextRestaurantId,
   );
 
-  const batchStmts = photoStmt
-    ? [photoStmt, updateDishStmt, updateRestaurantStmt]
-    : [updateDishStmt, updateRestaurantStmt];
-  if (photoStmt) {
-    await runWithPhotoTableFallback(env, () => env.DB.batch(batchStmts));
-  } else {
-    await env.DB.batch(batchStmts);
+  const runBatch = (stmts: D1PreparedStatement[]) =>
+    photoStmt ? runWithPhotoTableFallback(env, () => env.DB.batch(stmts)) : env.DB.batch(stmts);
+
+  const primaryStmts: D1PreparedStatement[] = [];
+  if (photoStmt) primaryStmts.push(photoStmt);
+  primaryStmts.push(buildUpdateDishStmt(nextRating));
+  if (existingUnrated && nextRating !== null) {
+    primaryStmts.push(prepareClearDishUnratedStatement(env, id));
+  }
+  primaryStmts.push(updateRestaurantStmt);
+
+  let markedUnratedFallback = false;
+  try {
+    await runBatch(primaryStmts);
+  } catch (err) {
+    if (nextRating === null && isRatingNotNullConstraintError(err)) {
+      await ensureDishUnratedTable(env);
+      markedUnratedFallback = true;
+      const fallbackStmts = photoStmt
+        ? [
+            photoStmt,
+            buildUpdateDishStmt(UNRATED_SENTINEL_RATING),
+            prepareMarkDishUnratedStatement(env, id),
+            updateRestaurantStmt,
+          ]
+        : [
+            buildUpdateDishStmt(UNRATED_SENTINEL_RATING),
+            prepareMarkDishUnratedStatement(env, id),
+            updateRestaurantStmt,
+          ];
+      await runBatch(fallbackStmts);
+    } else {
+      throw err;
+    }
+  }
+
+  if (nextRating !== null && !existingUnrated) {
+    await clearDishUnrated(env, id);
+  } else if (existingUnrated && nextRating === null && !markedUnratedFallback) {
+    await clearDishUnrated(env, id);
   }
 
   const updated: DishRow = {
@@ -251,6 +296,7 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env, params
   if (!existing) return errorResponse('Dish not found', 404);
 
   await deleteDishPhoto(env, id);
+  await clearDishUnrated(env, id);
   await env.DB.prepare('DELETE FROM dishes WHERE id = ?').bind(id).run();
 
   return jsonResponse({ deleted: true, id });

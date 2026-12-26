@@ -16,7 +16,11 @@ import {
   type Dish,
   type RestaurantWithDishes,
 } from '../domain/types';
-import { parseEaterEntries } from '../domain/family';
+import {
+  buildEaterDisplayBadges,
+  formatDisplayRating,
+  getDishDisplayRating,
+} from '../domain/family';
 import { ForkKnife, MapPin, PencilSimple } from '../icons';
 import { EditDishDrawer } from './EditDishDrawer';
 import { EditRestaurantDrawer } from './EditRestaurantDrawer';
@@ -84,9 +88,31 @@ export function RestaurantDetailView({
   const [lastAssignedPlace, setLastAssignedPlace] = useState<SelectedRestaurantTarget | null>(loadLastAssignedPlace);
 
   const unplaced = isUnplacedRestaurant(restaurant);
-  const winners = restaurant.dishes.filter((d) => d.rating !== null && d.rating >= 4);
-  const others = restaurant.dishes.filter((d) => d.rating !== null && d.rating <= 3);
-  const unrated = restaurant.dishes.filter((d) => d.rating === null);
+  const dishRatings = useMemo(
+    () => new Map(restaurant.dishes.map((d) => [d.id, getDishDisplayRating(d)])),
+    [restaurant.dishes],
+  );
+  const winners = restaurant.dishes.filter((d) => {
+    const score = dishRatings.get(d.id) ?? null;
+    return score !== null && score >= 4;
+  });
+  const others = restaurant.dishes.filter((d) => {
+    const score = dishRatings.get(d.id) ?? null;
+    return score !== null && score < 4;
+  });
+  const unrated = restaurant.dishes.filter((d) => (dishRatings.get(d.id) ?? null) === null);
+  const displayAvgRating = useMemo(() => {
+    let sum = 0;
+    let count = 0;
+    for (const score of dishRatings.values()) {
+      if (score !== null) {
+        sum += score;
+        count += 1;
+      }
+    }
+    if (count === 0) return null;
+    return Math.round((sum / count) * 10) / 10;
+  }, [dishRatings]);
 
   // If the remembered place was just created under a temp ID and has since synced, upgrade it to its real restaurant record.
   const resolvedRecentPlace = useMemo<SelectedRestaurantTarget | null>(() => {
@@ -164,8 +190,9 @@ export function RestaurantDetailView({
   }
 
   function renderDishRow(dish: Dish) {
-    const def = dish.rating !== null ? getRatingDefinition(dish.rating) : null;
-    const eaters = parseEaterEntries(dish.loggedBy);
+    const displayRating = dishRatings.get(dish.id) ?? null;
+    const def = displayRating !== null ? getRatingDefinition(displayRating) : null;
+    const eaterBadges = buildEaterDisplayBadges(dish.loggedBy);
     return (
       <PressableCard key={dish.id} className="dl-detail-dish-card" onClick={() => setEditingDish(dish)}>
         <div className="dl-detail-dish-photo">
@@ -178,9 +205,9 @@ export function RestaurantDetailView({
         <div className="dl-detail-dish-info">
           <div className="dl-detail-dish-head">
             <span className="dl-dish-name">{dish.name || 'Photo'}</span>
-            {def ? (
+            {def && displayRating !== null ? (
               <Badge tone={def.tone} variant="soft">
-                {dish.rating}/5
+                {formatDisplayRating(displayRating)}/5
               </Badge>
             ) : unplaced ? (
               <Badge tone="accent" variant="soft">
@@ -191,11 +218,11 @@ export function RestaurantDetailView({
           {dish.notes && <p className="dl-detail-dish-notes">{dish.notes}</p>}
           <div className="dl-detail-dish-meta">
             <span className="dl-dish-sub">{formatShortDate(dish.eatenAt)}</span>
-            {eaters.map((entry) => {
-              const entryTone = entry.rating !== null ? getRatingDefinition(entry.rating).tone : 'neutral';
+            {eaterBadges.map((badge) => {
+              const entryTone = badge.rating !== null ? getRatingDefinition(badge.rating).tone : 'neutral';
               return (
-                <Badge key={entry.name} tone={entryTone} variant="soft" className="dl-eater-pill">
-                  {entry.rating !== null ? `${entry.name} ${entry.rating}` : entry.name}
+                <Badge key={badge.key} tone={entryTone} variant="soft" className="dl-eater-pill">
+                  {badge.label}
                 </Badge>
               );
             })}
@@ -216,7 +243,7 @@ export function RestaurantDetailView({
               <Badge tone={unplaced ? 'accent' : 'neutral'} icon={<MapPin size={12} />}>
                 {unplaced ? `${restaurant.dishes.length} waiting` : restaurant.area}
               </Badge>
-              {!unplaced && restaurant.avgRating !== null && <span>Avg {restaurant.avgRating}</span>}
+              {!unplaced && displayAvgRating !== null && <span>Avg {formatDisplayRating(displayAvgRating)}</span>}
             </div>
           </div>
         </div>

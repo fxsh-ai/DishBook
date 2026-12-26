@@ -4,6 +4,7 @@ import type { Env } from '../_lib/env.ts';
 import { readAllExternalRatings } from '../_lib/externalRatings.ts';
 import { jsonResponse, readJsonBody, verifySameOrigin } from '../_lib/http.ts';
 import { ensureNoteDatesBackfilled } from '../_lib/noteDateBackfill.ts';
+import { applyUnratedMask, readUnratedDishIds } from '../_lib/unratedStore.ts';
 import {
   attachDishesToRestaurant,
   findOrCreateRestaurant,
@@ -35,14 +36,15 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const minRatingRaw = Number(url.searchParams.get('minRating') ?? '0');
   const minRating = Number.isInteger(minRatingRaw) && minRatingRaw >= 1 && minRatingRaw <= 5 ? minRatingRaw : 0;
 
-  const [restaurantResult, dishResult, ratingsMap] = await Promise.all([
+  const [restaurantResult, dishResult, ratingsMap, unratedIds] = await Promise.all([
     env.DB.prepare('SELECT * FROM restaurants ORDER BY updated_at DESC').all<RestaurantRow>(),
     env.DB.prepare('SELECT * FROM dishes ORDER BY rating DESC, eaten_at DESC').all<DishRow>(),
     readAllExternalRatings(env),
+    readUnratedDishIds(env),
   ]);
 
   const allRestaurants = restaurantResult.results ?? [];
-  const allDishes = dishResult.results ?? [];
+  const allDishes = applyUnratedMask(dishResult.results ?? [], unratedIds);
 
   const dishesByRestaurant = new Map<string, DishRow[]>();
   for (const dish of allDishes) {

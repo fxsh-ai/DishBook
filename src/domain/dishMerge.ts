@@ -1,4 +1,5 @@
 import type { EnrichedRestaurantPatch } from './api';
+import { getDishDisplayRating } from './family';
 import type { OutboxItem } from './offlineStore';
 import {
   isGenericArea,
@@ -13,8 +14,8 @@ import {
 
 function sortDishes(dishes: Dish[]): Dish[] {
   return [...dishes].sort((a, b) => {
-    const aRating = a.rating ?? -1;
-    const bRating = b.rating ?? -1;
+    const aRating = getDishDisplayRating(a) ?? -1;
+    const bRating = getDishDisplayRating(b) ?? -1;
     return bRating - aRating || b.eatenAt - a.eatenAt;
   });
 }
@@ -27,10 +28,11 @@ function withComputedStats(restaurant: Restaurant, dishes: Dish[]): RestaurantWi
   let lastEatenAt: number | null = null;
 
   for (const d of ordered) {
-    if (d.rating !== null) {
-      sum += d.rating;
+    const score = getDishDisplayRating(d);
+    if (score !== null) {
+      sum += score;
       ratedCount += 1;
-      if (topRating === null || d.rating > topRating) topRating = d.rating;
+      if (topRating === null || score > topRating) topRating = score;
     }
     if (lastEatenAt === null || d.eatenAt > lastEatenAt) lastEatenAt = d.eatenAt;
   }

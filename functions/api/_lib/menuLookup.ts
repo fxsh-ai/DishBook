@@ -439,29 +439,44 @@ const CUISINE_DISHES: Record<string, readonly string[]> = {
     'Creme Brulee',
     'Chocolate Mousse',
   ],
+  dessert: [
+    'Vanilla Gelato',
+    'Pistachio Gelato',
+    'Stracciatella Gelato',
+    'Chocolate Gelato',
+    'Mango Sorbet',
+    'Affogato',
+    'Soft Serve',
+    'Chocolate Chip Cookie',
+    'Tiramisu',
+    'Cannoli',
+    'Cheesecake',
+    'Brownie Sundae',
+  ],
 };
 
 const CUISINE_KEYWORDS: Array<[RegExp, string]> = [
-  [/udon|soba|katsu|donburi|gyudon|izakaya|yakitori|bento/i, 'japanese'],
-  [/ramen|noodle house|menya|ichiran|ippudo/i, 'ramen'],
-  [/sushi|omakase|hibachi|teriyaki|japanese/i, 'sushi'],
-  [/korean|kbbq|tofu house|soondubu|galbi|kimchi|kfood|pocha|bap|bonchon/i, 'korean'],
-  [/pho|banh mi|vietnamese|saigon|hanoi/i, 'vietnamese'],
-  [/thai|pad thai|bangkok|siam/i, 'thai'],
-  [/dim sum|dumpling|szechuan|sichuan|hunan|cantonese|chinese|noodle|wok|peking|shanghai|asian/i, 'chinese'],
-  [/pizza|pizzeria|pie|slice|neapolitan/i, 'pizza'],
-  [/italian|trattoria|osteria|ristorante|pasta|focaccia|cucina/i, 'italian'],
-  [/french|brasserie|creperie|crepe|patisserie|boulangerie/i, 'french'],
-  [/taco|taqueria|mexican|tex[-_ ]?mex|burrito|cantina|birria|oaxaca|el /i, 'mexican'],
-  [/cuban|cubana|cubaans|havana|latin|empanada|rumba|arepa|peruvian|colombian|caribbean|spanish|tapas|brazilian/i, 'cuban'],
-  [/indian|curry|tandoori|biryani|masala|naan|dosa|tikka/i, 'indian'],
-  [/steakhouse|steak[_ ]?house|steak|chophouse|grill/i, 'steakhouse'],
-  [/seafood|oyster|lobster|crab|fish|poke|raw bar/i, 'seafood'],
-  [/bagel|deli|bodega|sub|sandwich/i, 'deli'],
-  [/brunch|breakfast|pancake|waffle|egg/i, 'brunch'],
-  [/cafe|coffee|bakery|roasters|espresso|tea|boba|bubble[_ ]?tea|donut|gelato|ice[_ ]?cream|dessert/i, 'cafe'],
-  [/mediterranean|greek|shawarma|falafel|gyro|kebab|pita|hummus|turkish|lebanese|halal|middle[_ ]?eastern|israeli/i, 'mediterranean'],
-  [/american|burger|tavern|diner|pub|bistro|bar|wings|bbq|barbecue|kitchen|house|healthy|salad|regional/i, 'american'],
+  [/\b(?:udon|soba|katsu|donburi|gyudon|izakaya|yakitori|bento)\b/i, 'japanese'],
+  [/\b(?:ramen|noodle house|menya|ichiran|ippudo)\b/i, 'ramen'],
+  [/\b(?:sushi|omakase|hibachi|teriyaki|japanese)\b/i, 'sushi'],
+  [/\b(?:korean|kbbq|tofu house|soondubu|galbi|kimchi|kfood|pocha|bap|bonchon)\b/i, 'korean'],
+  [/\b(?:pho|banh mi|vietnamese|saigon|hanoi)\b/i, 'vietnamese'],
+  [/\b(?:thai|pad thai|bangkok|siam)\b/i, 'thai'],
+  [/\b(?:dim sum|dumpling|dumplings|szechuan|sichuan|hunan|cantonese|chinese|noodle|noodles|wok|peking|shanghai|taiwanese|asian)\b/i, 'chinese'],
+  [/\b(?:pizza|pizzeria|pie|slice|neapolitan)\b/i, 'pizza'],
+  [/\b(?:italian|trattoria|osteria|ristorante|pasta|focaccia|cucina)\b/i, 'italian'],
+  [/\b(?:french|brasserie|creperie|crepe|patisserie|boulangerie)\b/i, 'french'],
+  [/\b(?:taco|tacos|taqueria|mexican|tex[-_ ]?mex|burrito|cantina|birria|oaxaca)\b|^el\s/i, 'mexican'],
+  [/\b(?:cuban|cubana|cubaans|havana|latin|empanada|empanadas|rumba|arepa|peruvian|colombian|caribbean|spanish|tapas|brazilian)\b/i, 'cuban'],
+  [/\b(?:indian|curry|tandoori|biryani|masala|naan|dosa|tikka)\b/i, 'indian'],
+  [/\b(?:pastrami|bagel|bagels|deli|bodega|hoagie|sub|sandwich|sandwiches)\b/i, 'deli'],
+  [/\b(?:gelato|ice[_ ]?cream|creamery|sorbet|froyo|frozen yogurt|cookie|cookies|cupcake|donut|doughnut|dessert|sweets)\b/i, 'dessert'],
+  [/\b(?:seafood|oyster|oysters|lobster|crab|fish|poke|raw bar)\b/i, 'seafood'],
+  [/\b(?:brunch|breakfast|pancake|pancakes|waffle|waffles)\b/i, 'brunch'],
+  [/\b(?:steakhouse|steak[_ ]?house|steak|chophouse|grill)\b/i, 'steakhouse'],
+  [/\b(?:cafe|coffee|bakery|roasters|espresso|tea|boba|bubble[_ ]?tea|matcha)\b/i, 'cafe'],
+  [/\b(?:mediterranean|greek|shawarma|falafel|gyro|kabob|kebab|pita|hummus|turkish|lebanese|halal|middle[_ ]?eastern|israeli)\b/i, 'mediterranean'],
+  [/\b(?:american|burger|burgers|tavern|diner|pub|bistro|bar|wings|bbq|barbecue|smokehouse|kitchen|house|healthy|salad|regional)\b/i, 'american'],
 ];
 
 /** Validates an outbound URL against SSRF rules: public hostname, standard HTTP(S) port, no IPs or local hosts. */
@@ -968,6 +983,67 @@ async function discoverViaNominatim(
   return { website: null, cuisine: null };
 }
 
+function extractPageCuisineHint(html: string): string | null {
+  const parts: string[] = [];
+  const titleMatch = html.match(/<title[^>]*>([\s\S]{1,160}?)<\/title>/i);
+  if (titleMatch?.[1]) parts.push(decodeHtmlEntities(titleMatch[1].replace(/<[^>]+>/g, ' ')));
+  const metaTagRegex = /<meta\b[^>]*>/gi;
+  let tagMatch: RegExpExecArray | null;
+  while ((tagMatch = metaTagRegex.exec(html)) !== null && parts.length < 4) {
+    const tag = tagMatch[0];
+    if (!/(?:name|property)=["'](?:description|og:description|og:title)["']/i.test(tag)) continue;
+    const contentMatch = tag.match(/content=["']([^"']{1,240})["']/i);
+    if (contentMatch?.[1]) parts.push(decodeHtmlEntities(contentMatch[1]));
+  }
+  const combined = parts.join(' ').replace(/\s+/g, ' ').trim();
+  return combined || null;
+}
+
+async function discoverViaArcGisType(
+  name: string,
+  area: string | null,
+  lat: number | null,
+  lng: number | null,
+  fetchImpl: typeof fetch,
+): Promise<string | null> {
+  const query = [name, isGenericArea(area) ? '' : area].filter(Boolean).join(', ');
+  if (!query) return null;
+  const params = new URLSearchParams({
+    f: 'json',
+    category: 'Food,Bar or Pub',
+    SingleLine: query,
+    maxLocations: '3',
+    outFields: 'PlaceName,Type',
+  });
+  if (lat !== null && lng !== null && Number.isFinite(lat) && Number.isFinite(lng)) {
+    params.set('location', `${lng.toFixed(5)},${lat.toFixed(5)}`);
+  }
+  try {
+    const res = await fetchImpl(
+      `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?${params.toString()}`,
+      { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(3000) },
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      candidates?: Array<{ attributes?: { PlaceName?: string; Type?: string } }>;
+    };
+    const targetNorm = normalizeRestaurantName(name);
+    for (const c of data.candidates ?? []) {
+      const hitNorm = normalizeRestaurantName(c.attributes?.PlaceName ?? '');
+      if (!hitNorm || (hitNorm !== targetNorm && !hitNorm.includes(targetNorm) && !targetNorm.includes(hitNorm))) {
+        continue;
+      }
+      const rawType = c.attributes?.Type?.trim();
+      if (rawType && !/^restaurant$|^food$|^fast food$/i.test(rawType)) {
+        return rawType;
+      }
+    }
+  } catch {
+    // Ignore ArcGIS lookup failures
+  }
+  return null;
+}
+
 export async function lookupRestaurantMenu(
   env: Env,
   params: {
@@ -1014,12 +1090,13 @@ export async function lookupRestaurantMenu(
   }
 
   const googleKey = env.GOOGLE_PLACES_API_KEY?.trim() || '';
-  const [googleInfo, photonOsmInfo, nominatimInfo] = await Promise.all([
+  const [googleInfo, photonOsmInfo, nominatimInfo, arcGisType] = await Promise.all([
     googleKey
       ? discoverViaGooglePlaces(cleanName, cleanArea, lat, lng, googleKey, fetchImpl)
       : Promise.resolve({ website: null, types: [] as string[] }),
     discoverViaPhotonAndOsm(cleanName, lat, lng, externalPlaceId, fetchImpl),
     discoverViaNominatim(cleanName, cleanArea, fetchImpl),
+    discoverViaArcGisType(cleanName, cleanArea, lat, lng, fetchImpl),
   ]);
 
   let osmInfo = photonOsmInfo;
@@ -1038,11 +1115,13 @@ export async function lookupRestaurantMenu(
 
   let scrapedItems: string[] = [];
   let resolvedMenuUrl: string | null = candidateUrl?.toString() ?? null;
+  let pageCuisineHint: string | null = null;
 
   if (candidateUrl) {
     const page = await safeFetchHtml(candidateUrl, fetchImpl);
     if (page) {
       resolvedMenuUrl = page.finalUrl.toString();
+      pageCuisineHint = extractPageCuisineHint(page.html);
       scrapedItems = extractMenuItemsFromJsonLd(page.html);
       if (scrapedItems.length < 3) {
         scrapedItems = dedupeItems([...scrapedItems, ...extractMenuItemsFromHtml(page.html)]);
@@ -1065,8 +1144,10 @@ export async function lookupRestaurantMenu(
     }
   }
 
-  const combinedOsmCuisine = [osmInfo.cuisine, nominatimInfo.cuisine].filter(Boolean).join('; ') || null;
-  const cuisine = detectCuisine(cleanName, combinedOsmCuisine, googleInfo.types);
+  const combinedOsmCuisine = [osmInfo.cuisine, nominatimInfo.cuisine, arcGisType].filter(Boolean).join('; ') || null;
+  const cuisine =
+    detectCuisine(cleanName, combinedOsmCuisine, googleInfo.types) ??
+    (pageCuisineHint ? detectCuisine(pageCuisineHint) : null);
   let result: MenuLookupResult;
   if (scrapedItems.length >= 3) {
     result = {

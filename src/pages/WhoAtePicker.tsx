@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { effects, springs, useReducedMotionSetting } from '../animations/motion';
 import { Button } from '../components/common/Button';
@@ -9,7 +9,9 @@ import { Collapsible, CollapsibleRoot } from '../components/navigation/Collapsib
 import {
   DEFAULT_FAMILY,
   addFamilyMember,
+  exactAverageEaterRatings,
   familyList,
+  formatDisplayRating,
   lookupEaterRating,
   readAddedFamily,
   removeFamilyMember,
@@ -17,22 +19,31 @@ import {
   type EaterRatings,
 } from '../domain/family';
 import { RATING_DEFINITIONS } from '../domain/types';
-import { Plus, X } from '../icons';
+import { CaretDown, Plus, X } from '../icons';
 
 export interface WhoAtePickerProps {
   value: string[];
   onChange: (names: string[]) => void;
   ratings?: EaterRatings;
   onRatingsChange?: (ratings: EaterRatings) => void;
+  overallRating?: number | null;
   disabled?: boolean;
 }
 
 /** Family chips on one line (Select all in the header so all four core names fit without scrolling). */
-export function WhoAtePicker({ value, onChange, ratings, onRatingsChange, disabled }: WhoAtePickerProps) {
+export function WhoAtePicker({
+  value,
+  onChange,
+  ratings,
+  onRatingsChange,
+  overallRating = null,
+  disabled,
+}: WhoAtePickerProps) {
   const reduceMotion = useReducedMotionSetting();
   const [added, setAdded] = useState(readAddedFamily);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState('');
+  const [subRatingsOpen, setSubRatingsOpen] = useState(false);
 
   const family = familyList(added);
   // Match names regardless of case, so "diana" is the Diana chip and not a second one.
@@ -48,7 +59,14 @@ export function WhoAtePicker({ value, onChange, ratings, onRatingsChange, disabl
   const options = [...family, ...oneOffs].map((n) => ({ value: n, label: n }));
   // Eaters are saved comma-separated with optional :N ratings, so a name cannot hold a comma or colon.
   const trimmed = draft.replace(/[,:]/g, ' ').trim();
-  const showSubRatings = Boolean(onRatingsChange && picked.length > 0);
+  const ratedCount = picked.reduce((n, p) => n + (lookupEaterRating(p, ratings) !== null ? 1 : 0), 0);
+  const canShowSubRatings = Boolean(onRatingsChange && picked.length > 0);
+  const showSubRatings = canShowSubRatings && subRatingsOpen;
+  const liveAverage = ratedCount > 0 ? exactAverageEaterRatings(picked, ratings, overallRating) : null;
+
+  useEffect(() => {
+    if (picked.length === 0) setSubRatingsOpen(false);
+  }, [picked.length]);
 
   function toggleAll() {
     if (allCorePicked) {
@@ -151,6 +169,30 @@ export function WhoAtePicker({ value, onChange, ratings, onRatingsChange, disabl
           ))}
         </div>
       )}
+      {canShowSubRatings && (
+        <div className="dl-sub-ratings-trigger-row">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="dl-sub-ratings-toggle"
+            aria-expanded={showSubRatings}
+            disabled={disabled}
+            onClick={() => setSubRatingsOpen((open) => !open)}
+          >
+            <span>{ratedCount > 0 ? `Individual ratings (${ratedCount})` : 'Individual ratings'}</span>
+            <CaretDown
+              size={14}
+              aria-hidden="true"
+              className="dl-sub-ratings-caret"
+              data-open={showSubRatings ? 'true' : undefined}
+            />
+          </Button>
+          {liveAverage !== null && (
+            <span className="dl-sub-ratings-avg">Avg {formatDisplayRating(liveAverage)}/5</span>
+          )}
+        </div>
+      )}
       <div className="dl-who-ate-disclosures">
         <CollapsibleRoot open={adding}>
           <Collapsible>
@@ -184,7 +226,7 @@ export function WhoAtePicker({ value, onChange, ratings, onRatingsChange, disabl
           <Collapsible>
             <div className="dl-who-ate-disclosure-inner">
               <div className="dl-sub-ratings" role="group" aria-label="Individual ratings">
-                <p className="dl-sub-ratings-label">Individual ratings (optional)</p>
+                <p className="dl-sub-ratings-label">Leave blank to match everyone else.</p>
                 <div className="dl-sub-ratings-list">
                   <AnimatePresence initial={false}>
                     {picked.map((person) => {

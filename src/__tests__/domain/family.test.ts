@@ -3,8 +3,12 @@ import {
   GUEST_TTL_MS,
   addFamilyMember,
   averageEaterRatings,
+  buildEaterDisplayBadges,
+  exactAverageEaterRatings,
   familyList,
+  formatDisplayRating,
   formatEaters,
+  getDishDisplayRating,
   parseEaterEntries,
   parseEaterRatings,
   parseEaters,
@@ -61,5 +65,31 @@ describe('family list', () => {
     expect(averageEaterRatings(['Jonah', 'Diana', 'Elijah'], { Jonah: 5, Diana: 3 })).toBe(4);
     expect(averageEaterRatings(['Jonah', 'Diana'], { Jonah: 5, Diana: 4 })).toBe(5);
     expect(averageEaterRatings(['Elijah'], { Jonah: 5 })).toBeNull();
+  });
+
+  it('collapses all four core family members into All, shows single overrides alongside All, and shows all individuals when all rated', () => {
+    expect(buildEaterDisplayBadges('Jonah, Elijah, Danny, Diana').map((b) => b.label)).toEqual(['All']);
+    expect(buildEaterDisplayBadges('Jonah, Elijah, Danny, Diana, Grandma').map((b) => b.label)).toEqual([
+      'All',
+      'Grandma',
+    ]);
+    expect(buildEaterDisplayBadges('Jonah:3, Elijah, Danny, Diana').map((b) => b.label)).toEqual(['All', 'Jonah 3']);
+    expect(buildEaterDisplayBadges('Jonah:5, Elijah:4, Danny:5, Diana:3').map((b) => b.label)).toEqual([
+      'Jonah 5',
+      'Elijah 4',
+      'Danny 5',
+      'Diana 3',
+    ]);
+    expect(buildEaterDisplayBadges('Danny:4, Diana:5').map((b) => b.label)).toEqual(['Danny 4', 'Diana 5']);
+  });
+
+  it('computes exact sub-rating averages for dish display', () => {
+    expect(exactAverageEaterRatings(['Danny', 'Diana'], { Danny: 4, Diana: 5 }, 5)).toBe(4.5);
+    expect(exactAverageEaterRatings(['Jonah', 'Elijah', 'Danny', 'Diana'], { Jonah: 3 }, 5)).toBe(4.5);
+    expect(getDishDisplayRating({ rating: 5, loggedBy: 'Danny:3, Diana:5' })).toBe(4);
+    expect(getDishDisplayRating({ rating: 5, loggedBy: 'Danny:4, Diana:5' })).toBe(4.5);
+    expect(getDishDisplayRating({ rating: 5, loggedBy: 'Jonah:3, Elijah, Danny, Diana' })).toBe(4.5);
+    expect(formatDisplayRating(4)).toBe('4');
+    expect(formatDisplayRating(4.5)).toBe('4.5');
   });
 });

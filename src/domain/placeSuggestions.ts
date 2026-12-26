@@ -42,13 +42,13 @@ export const MAX_TYPED_SUGGESTIONS = 8;
 export const AUTO_PICK_METERS = 65;
 /** The runner-up must be this much farther before the nearest counts as clearly the one. */
 export const AUTO_PICK_MARGIN_METERS = 25;
-/** Only auto-suggest places genuinely at the user's location or immediate block (~300m, matching GPS accuracy). */
-export const LOGGED_NEARBY_METERS = 250;
-export const NEARBY_CUTOFF_METERS = 300;
+/** Only auto-suggest places genuinely at the user's location or immediate block (~200m tops). */
+export const LOGGED_NEARBY_METERS = 200;
+export const NEARBY_CUTOFF_METERS = 200;
 /** When the nearest place is this close the user is sitting in it or right next door... */
-export const AT_A_PLACE_METERS = 100;
+export const AT_A_PLACE_METERS = 80;
 /** ...so nothing farther than this is worth showing unasked. */
-export const AT_A_PLACE_CUTOFF_METERS = 150;
+export const AT_A_PLACE_CUTOFF_METERS = 120;
 
 const norm = (s: string) => s.trim().toLowerCase();
 

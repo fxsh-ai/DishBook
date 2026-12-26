@@ -4,7 +4,7 @@ import { TextField } from '../components/common/TextField';
 import { Collapsible, CollapsibleRoot } from '../components/navigation/Collapsible';
 import { fetchRestaurantMenu, type RestaurantMenuResponse } from '../domain/api';
 import { isUnplacedRestaurant, type RestaurantWithDishes } from '../domain/types';
-import { BookOpen, ForkKnife } from '../icons';
+import { BookOpen, ForkKnife, Plus } from '../icons';
 
 export interface DishMenuTarget {
   id?: string;
@@ -200,7 +200,10 @@ export function DishNameAutocomplete({
     setHighlighted(-1);
   }, [value, targetKey]);
 
-  const showSuggestions = focused && !disabled && suggestions.length > 0;
+  const typedDish = value.trim();
+  const hasCustomAddRow = typedDish.length > 0 && suggestions.length > 0;
+  const totalOptions = suggestions.length + (hasCustomAddRow ? 1 : 0);
+  const showSuggestions = focused && !disabled && totalOptions > 0;
 
   function pickSuggestion(name: string) {
     if (blurTimerRef.current !== null) {
@@ -243,15 +246,20 @@ export function DishNameAutocomplete({
           if (!showSuggestions) return;
           if (e.key === 'ArrowDown') {
             e.preventDefault();
-            setHighlighted((idx) => (idx + 1) % suggestions.length);
+            setHighlighted((idx) => (idx + 1) % totalOptions);
           } else if (e.key === 'ArrowUp') {
             e.preventDefault();
-            setHighlighted((idx) => (idx <= 0 ? suggestions.length - 1 : idx - 1));
+            setHighlighted((idx) => (idx <= 0 ? totalOptions - 1 : idx - 1));
           } else if (e.key === 'Enter' && highlighted >= 0) {
-            const chosen = suggestions[highlighted];
-            if (chosen) {
+            if (highlighted < suggestions.length) {
+              const chosen = suggestions[highlighted];
+              if (chosen) {
+                e.preventDefault();
+                pickSuggestion(chosen.name);
+              }
+            } else if (hasCustomAddRow) {
               e.preventDefault();
-              pickSuggestion(chosen.name);
+              pickSuggestion(typedDish);
             }
           } else if (e.key === 'Escape') {
             e.stopPropagation();
@@ -287,6 +295,17 @@ export function DishNameAutocomplete({
                   onClick={() => pickSuggestion(item.name)}
                 />
               ))}
+              {hasCustomAddRow && (
+                <ListRow
+                  key="custom-add-dish"
+                  title={`Add "${typedDish}"`}
+                  value="Custom"
+                  icon={<Plus size={16} weight="bold" />}
+                  iconTone="accent"
+                  className={highlighted === suggestions.length ? 'dl-dish-suggest-active' : undefined}
+                  onClick={() => pickSuggestion(typedDish)}
+                />
+              )}
             </ListGroup>
           </div>
         </Collapsible>

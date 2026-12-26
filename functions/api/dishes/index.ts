@@ -4,6 +4,12 @@ import type { Env } from '../_lib/env.ts';
 import { errorResponse, jsonResponse, verifySameOrigin } from '../_lib/http.ts';
 import { prepareSaveDishPhotoStatement, runWithPhotoTableFallback } from '../_lib/photoStore.ts';
 import {
+  ensureDishUnratedTable,
+  isRatingNotNullConstraintError,
+  prepareMarkDishUnratedStatement,
+  UNRATED_SENTINEL_RATING,
+} from '../_lib/unratedStore.ts';
+import {
   ensureUnplacedRestaurant,
   findOrCreateRestaurant,
   mapDishRow,
@@ -184,22 +190,46 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     photoStmt = prepared.statement;
   }
 
-  const insertDishStmt = env.DB.prepare(
-    `INSERT INTO dishes (
-      id, restaurant_id, name, rating, notes, photo_key, photo_mime, logged_by, eaten_at, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).bind(dishId, restaurantRow.id, data.name, data.rating, notes, photoKey, photoMime, loggedBy, eatenAt, now, now);
+  const buildInsertDishStmt = (ratingValue: number | null) =>
+    env.DB.prepare(
+      `INSERT INTO dishes (
+        id, restaurant_id, name, rating, notes, photo_key, photo_mime, logged_by, eaten_at, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(dishId, restaurantRow.id, data.name, ratingValue, notes, photoKey, photoMime, loggedBy, eatenAt, now, now);
 
   const updateRestaurantStmt = env.DB.prepare('UPDATE restaurants SET updated_at = ? WHERE id = ?').bind(
     now,
     restaurantRow.id,
   );
 
-  const batchStmts = photoStmt ? [insertDishStmt, photoStmt, updateRestaurantStmt] : [insertDishStmt, updateRestaurantStmt];
-  if (photoStmt) {
-    await runWithPhotoTableFallback(env, () => env.DB.batch(batchStmts));
-  } else {
-    await env.DB.batch(batchStmts);
+  const runBatch = (stmts: D1PreparedStatement[]) =>
+    photoStmt ? runWithPhotoTableFallback(env, () => env.DB.batch(stmts)) : env.DB.batch(stmts);
+
+  const primaryStmts = photoStmt
+    ? [buildInsertDishStmt(data.rating), photoStmt, updateRestaurantStmt]
+    : [buildInsertDishStmt(data.rating), updateRestaurantStmt];
+
+  try {
+    await runBatch(primaryStmts);
+  } catch (err) {
+    if (data.rating === null && isRatingNotNullConstraintError(err)) {
+      await ensureDishUnratedTable(env);
+      const fallbackStmts = photoStmt
+        ? [
+            buildInsertDishStmt(UNRATED_SENTINEL_RATING),
+            prepareMarkDishUnratedStatement(env, dishId),
+            photoStmt,
+            updateRestaurantStmt,
+          ]
+        : [
+            buildInsertDishStmt(UNRATED_SENTINEL_RATING),
+            prepareMarkDishUnratedStatement(env, dishId),
+            updateRestaurantStmt,
+          ];
+      await runBatch(fallbackStmts);
+    } else {
+      throw err;
+    }
   }
 
   const dishRow: DishRow = {

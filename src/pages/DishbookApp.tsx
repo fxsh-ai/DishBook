@@ -1004,7 +1004,7 @@ function DishbookShell() {
       )}
 
       <div className="dl-save-banner-wrap" aria-live="polite">
-        <AnimatePresence initial={false}>
+        <AnimatePresence initial={false} mode="wait">
           {showRetryPill ? (
             <Presence key="retry-pill" kind="leaf">
               <Button
